@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Flutter replaces this with the --base-href given at build time (e.g. /Kids_app/app/). -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta name="description" content="Family Call: a safe, invite-only app to call, message and play with family.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFF5E4">
+
+  <!-- Installed on an iPhone (Share → Add to Home Screen): open full screen, with this name and icon. -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Family Call">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <title>Family Call</title>
+
+  <style>
+    /* The cream background shows while the app loads, instead of a white flash. */
+    html, body { margin: 0; height: 100%; background: #FFF5E4; overscroll-behavior: none; }
+  </style>
+</head>
+<body>
+  <!-- Loads the Flutter app (see flutter_bootstrap.js). -->
+  <script src="flutter_bootstrap.js" async></script>
+
+  <!-- Our service worker: keeps a copy of the app so it opens without a connection. -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js');
+      });
+    }
+  </script>
+</body>
+</html>

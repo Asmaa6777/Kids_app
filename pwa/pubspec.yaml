@@ -1,0 +1,49 @@
+name: family_call_pwa
+description: "Family Call in the browser: the same app as app/, installable as a PWA."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # The whole app (screens, store, games, Firebase backend), used as a library.
+  # Nothing in app/ is changed for the PWA: this project only supplies the
+  # browser versions of the device features (see lib/web_services.dart).
+  family_call:
+    path: ../app
+
+  # Used directly by lib/web_services.dart (same versions as app/).
+  audioplayers: ^6.8.1
+  cloud_firestore: ^7.2.0
+  cloud_functions: ^7.1.0
+  cross_file: ^0.3.4+2
+  firebase_auth: ^7.1.0
+  firebase_storage: ^14.1.0
+  material_ui: ^1.1.0
+  record: ^7.2.0
+  web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  # The app's theme asks for the font "Baloo2". Fonts that come from a library
+  # package get a "packages/family_call/" prefix, so the name is declared here
+  # again, pointing at the same files in app/ (bundled, never fetched from Google).
+  fonts:
+    - family: Baloo2
+      fonts:
+        - asset: packages/family_call/assets/fonts/Baloo2-600.ttf
+          weight: 600
+        - asset: packages/family_call/assets/fonts/Baloo2-700.ttf
+          weight: 700
+        - asset: packages/family_call/assets/fonts/Baloo2-800.ttf
+          weight: 800

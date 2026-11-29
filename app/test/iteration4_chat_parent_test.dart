@@ -121,6 +121,9 @@ void main() {
 
     testWidgets('add a contact → it appears on the child home', (tester) async {
       final h = await openParent(tester);
+      // Each row now shows what the person can do, so the list is taller: scroll to the button first.
+      await tester.ensureVisible(find.byKey(const Key('add-contact')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('add-contact')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('new-contact-name')), 'Cousin Sara');
@@ -161,6 +164,7 @@ void main() {
       expect(find.byKey(const Key('invite-code')), findsOneWidget);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text(code), 200); // the "Invite codes" panel is below the contacts
       expect(find.text(code), findsOneWidget); // listed under "Invite codes"
       expect(find.text('Grandma · Waiting'), findsOneWidget);
 
