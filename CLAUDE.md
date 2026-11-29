@@ -4,6 +4,11 @@ A safe, invite-only calling and play app for a young child (the owner's niece).
 The child can only call, message and play with family members a parent has approved.
 There are no ads, no search and no strangers.
 
+**The child has no phone.** The app runs on the parent's own phone (the family owner). It opens in **parent mode**;
+"Give to …" starts **child mode** (child home + Lock Task pinning), and only the parent PIN ends it. Relatives
+(grandparents, a father abroad, aunts) use their own phones. What a relative may do beyond call / message / play
+(parent notes, calendar, …) is a set of **capabilities** the parent turns on per person.
+
 ## Rules for Claude (read first)
 
 1. **Commits and pushes carry only the owner's name.**
@@ -26,11 +31,12 @@ There are no ads, no search and no strangers.
 app/                    ← the real Flutter app (Android first; iOS for relatives)
   lib/app/              root widget (providers) + router (every URL in one table)
   lib/data/             models, FamilyRepository (local now, Firestore later), FamilyStore (ChangeNotifier)
-  lib/logic/            pure Dart, unit-tested: PIN (PBKDF2), quiet hours, invite codes, games
+  lib/logic/            pure Dart, unit-tested: PIN (PBKDF2), quiet hours, invite codes, games, permissions
   lib/backend/          FamilyBackend interface + Firebase implementation, FirebaseConfig (dart-define / emulator)
   lib/services/         device features behind interfaces: TTS, kiosk (Lock Task), voice notes, calls, push (FCM)
-  lib/features/         onboarding, home (+ parent gate, person, relative view), chat, parent, call, games
-  lib/widgets/          BubblyButton (3D button), FamilyAvatar, PinPad, StickerView, RoundBackButton
+  lib/features/         onboarding, home (+ parent gate, person, relative view), chat, call, games,
+                        parent (parent home "Give to …", settings + per-person access, parent notes)
+  lib/widgets/          BubblyButton (3D button), FamilyAvatar, PinPad, StickerView, RoundBackButton, AdultOnly
   android/.../MainActivity.kt  ← method channel "familycall/kiosk" → startLockTask()/stopLockTask()
   test/                 one test file per iteration + helpers.dart (Harness with AppServices.fake())
 firebase/               ← backend: firestore.rules, storage.rules, Cloud Functions (TypeScript), emulator tests
@@ -60,6 +66,12 @@ Built so far (5 iterations):
 5. Video calls through `CallService` (LiveKit when configured, otherwise a demo), incoming-call screen, face-filter
    overlay, games: tic-tac-toe, memory match, and the first learning game "Count with me".
 
+6. The parent's phone: parent mode / child mode (`FamilyState.childMode`, saved so a restart stays locked; the
+   router plus `AdultOnly` keep grown-up screens out of child mode; answering a call for the child hands the phone
+   over). Capabilities per relative (`Capability`, presets Relative / Helper / Co-parent, `trusted`), stored on the
+   contact tile and checked by `PermissionPolicy` in the app and `hasCap` in the rules. Parent notes
+   (`families/{fid}/notes`, text only so far).
+
 Firebase (after iteration 5, in steps F1–F5):
 - F1 Security rules (Firestore + Storage) with emulator tests. F2 Cloud Functions with emulator tests.
 - F3 `FamilyBackend` + `FirebaseFamilyBackend`. F4 `FamilyStore` syncs with it (online mode), push via FCM FIDs,
@@ -73,6 +85,10 @@ Two modes, chosen at build time (`lib/backend/firebase_config.dart`):
 
 Not done yet: ringing when the app is closed (needs flutter_callkit_incoming + background FCM handler), App Check,
 Google sign-in for relatives (anonymous accounts are lost on reinstall), server-side activity log.
+Co-parent features still to build (plan agreed): note kinds + photo + push (`onNoteCreated`) + read receipts,
+shared calendar with reminders (UTC times, shown in each viewer's time zone), homework hour (a repeating slot that
+must not clash with quiet hours), weekly summary (server counters, counts only). Also: hide parent-only
+notification text while child mode is on.
 
 ### Prototype screen map (for reference when porting)
 
@@ -89,6 +105,7 @@ and keeps all state in `localStorage` (key `familycall-v2`).
 | 5 | In call + face filters | `call` | `CallScreen` |
 | 6–9 | Games | `picker`, `invite`, `playGame`, … | `GamePickerScreen`, `TicTacToeScreen`, `MemoryScreen`, `CountingScreen` (puzzle, draw-together: not yet) |
 | — | Parent area | `parent`, `changePin` | `ParentScreen` |
+| — | Parent's own screen, parent notes | — (new in the app) | `ParentHomeScreen`, `NotesScreen` |
 | — | Relative view | `familyView` | `FamilyView` |
 
 UI conventions to keep: big rounded 3D buttons (`BubblyButton`), rounded Material icons instead of emoji, one colour
@@ -115,14 +132,14 @@ shrink instead of overflowing on narrow phones.
 
 | Need | Use (don't build) | Why |
 |---|---|---|
-| App framework | **Flutter** (Dart), chosen. Native Kotlin only where Flutter can't reach (kiosk mode, Telecom) | One codebase: the child's Android tablet **and** relatives on iPhone or Android. Every SDK below has a Flutter plugin. Alternative: Kotlin + Jetpack Compose if it will only ever be Android |
+| App framework | **Flutter** (Dart), chosen. Native Kotlin only where Flutter can't reach (kiosk mode, Telecom) | One codebase: the parent's Android phone (used by the child in child mode) **and** relatives on iPhone or Android. Every SDK below has a Flutter plugin. Alternative: Kotlin + Jetpack Compose if it will only ever be Android |
 | Video and voice calls | **LiveKit** (`livekit_client`; LiveKit Cloud free tier, or self-host later) | WebRTC, TURN, rooms and reconnection handled for us. Supports custom video track processors for face filters. Alternatives: Stream Video, Agora, Daily |
-| Accounts | **Firebase Auth**: anonymous for now (child device = family owner; relatives join via invite). Later: Google sign-in for relatives | No password for the child to remember |
+| Accounts | **Firebase Auth**: anonymous for now (the parent's phone = family owner; the child has no account of their own; relatives join via invite). Later: Google sign-in for relatives | No password for the child to remember |
 | Data and sync | **Cloud Firestore** + security rules | Real-time contacts, chat and game moves. Replaces the planned Django + Channels backend |
 | Voice notes, drawings, photos | **Firebase Storage** | Upload/download with per-family access rules |
 | Server logic | **Cloud Functions** | Invite codes (single-use, expiring), LiveKit token minting, quiet-hours checks on the server |
 | Incoming-call ring | **FCM** high-priority data message → **Android Core-Telecom** (`androidx.core:core-telecom`) / `flutter_callkit_incoming` | A proper full-screen ringing screen even when the app is closed; CallKit on iOS |
-| Lock the child in the app | **Android Lock Task mode** (screen pinning; device-owner mode for full kiosk) + optional **Google Family Link** | The prototype's checklist warns that a website can't lock a phone. A native app can |
+| Lock the child in the app | **Android Lock Task mode** (screen pinning) while child mode is on; unpinned by the parent PIN | It's the parent's own phone, so no permanent kiosk, no device-owner mode and no removing other apps: pinning is the main protection. A website can't lock a phone; a native app can |
 | Face filters | **ML Kit Face Detection / Face Mesh** (`google_mlkit_face_detection`) | On-device. Places the bow or crown on the real face instead of a fixed position |
 | Read aloud / listen | Android **TextToSpeech** (`flutter_tts`), **SpeechRecognizer** (`speech_to_text`) | Built in, works offline for many languages |
 | Handwriting (teaching) | **ML Kit Digital Ink Recognition** | On-device recognition of traced letters and digits, Arabic and English |
@@ -150,7 +167,7 @@ shrink instead of overflowing on narrow phones.
 3. Real invite codes (Cloud Function, single-use, 48 h expiry).
 4. LiveKit 1-to-1 video calls with FCM + Telecom incoming ring.
 5. Voice notes, stickers, drawings and photos in chat via Storage.
-6. Parent area: contacts, quiet hours, activity log. Lock Task mode for the child device.
+6. Parent area: contacts, quiet hours, activity log. Lock Task mode while child mode is on.
 
 **Phase 2: learning features (friendly and voice-first)**
 - **Trace & Learn**: trace Arabic/English letters and numbers; ML Kit Digital Ink checks them; TTS says the letter
@@ -189,7 +206,7 @@ flutter build apk --debug
 
 ```bash
 # Backend (needs: npm i -g firebase-tools, Java 21)
-cd firebase/rules-tests && npm ci && npm run emulate   # 28 security rules tests
+cd firebase/rules-tests && npm ci && npm run emulate   # 38 security rules tests
 cd firebase/functions && npm ci && npm test            # unit + emulator tests of the Cloud Functions
 cd firebase && firebase emulators:start                # then: flutter run --dart-define=FIREBASE_EMULATOR=10.0.2.2
 ```
