@@ -193,6 +193,74 @@ describe('calls', () => {
   });
 });
 
+describe('what a relative may do (capabilities)', () => {
+  const g = (uid) => doc(as(uid), `families/${FID}/contacts/g`);
+
+  test('the owner can set what a relative may do', async () => {
+    await assertSucceeds(updateDoc(g('parent'), { caps: ['parentNotes', 'calendar'], trusted: true }));
+  });
+
+  test('saving contacts again keeps working once a tile has caps', async () => {
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), `families/${FID}/contacts/g`), { caps: ['parentNotes'] }));
+    await assertSucceeds(setDoc(g('parent'), { name: 'Granny', color: 'coral', order: 0 }, { merge: true }));
+  });
+
+  test('a relative cannot give themselves a capability', async () => {
+    await assertFails(updateDoc(g('grandma'), { caps: ['parentNotes'] }));
+    await assertFails(updateDoc(g('grandma'), { trusted: true }));
+  });
+
+  test('unknown capabilities and a non-boolean "trusted" are refused', async () => {
+    await assertFails(updateDoc(g('parent'), { caps: ['everything'] }));
+    await assertFails(updateDoc(g('parent'), { trusted: 'yes' }));
+  });
+});
+
+describe('parent notes', () => {
+  const notes = (uid) => collection(as(uid), `families/${FID}/notes`);
+  const note = (authorUid, text = 'Spelling test on Thursday') => ({ authorUid, authorName: 'Dad', text, createdAt: serverTimestamp() });
+  const grant = (caps) =>
+    env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), `families/${FID}/contacts/g`), { caps }));
+
+  test('the owner can write and read notes', async () => {
+    await assertSucceeds(addDoc(notes('parent'), note('parent')));
+    await assertSucceeds(getDocs(notes('parent')));
+  });
+
+  test('a relative without the capability can neither read nor write notes', async () => {
+    await assertFails(getDocs(notes('grandma')));
+    await assertFails(addDoc(notes('grandma'), note('grandma')));
+  });
+
+  test('once the parent turns it on, the relative can read and write', async () => {
+    await grant(['parentNotes']);
+    await assertSucceeds(addDoc(notes('grandma'), note('grandma')));
+    await assertSucceeds(getDocs(notes('grandma')));
+  });
+
+  test('another capability is not enough', async () => {
+    await grant(['calendar']);
+    await assertFails(getDocs(notes('grandma')));
+  });
+
+  test('no writing as someone else, no fake time, no empty or huge notes, no extra fields', async () => {
+    await grant(['parentNotes']);
+    await assertFails(addDoc(notes('grandma'), note('parent')));
+    await assertFails(addDoc(notes('grandma'), { ...note('grandma'), createdAt: new Date(2020, 0, 1) }));
+    await assertFails(addDoc(notes('grandma'), note('grandma', '')));
+    await assertFails(addDoc(notes('grandma'), note('grandma', 'x'.repeat(2001))));
+    await assertFails(addDoc(notes('grandma'), { ...note('grandma'), extra: 1 }));
+  });
+
+  test('notes cannot be edited or deleted, and strangers see nothing', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), `families/${FID}/notes/n1`), { authorUid: 'parent', authorName: 'Mum', text: 'hi', createdAt: new Date() }));
+    await assertFails(updateDoc(doc(as('parent'), `families/${FID}/notes/n1`), { text: 'changed' }));
+    await assertFails(deleteDoc(doc(as('parent'), `families/${FID}/notes/n1`)));
+    await assertFails(getDocs(notes('mallory')));
+  });
+});
+
 describe('private user docs and invites', () => {
   test('users read/write only their own doc', async () => {
     await assertSucceeds(setDoc(doc(as('grandma'), 'users/grandma'), { fids: ['t'] }));

@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers.dart';
 
 void main() {
-  testWidgets('parent setup: name → PIN → mismatch → PIN ×2 → checklist → pinned home', (tester) async {
+  testWidgets('parent setup: name → PIN → mismatch → PIN ×2 → checklist → parent screen → give to Mia', (
+    tester,
+  ) async {
     final h = Harness();
     await h.pump(tester);
 
@@ -39,7 +41,15 @@ void main() {
     await tester.pumpAndSettle(); // let the scroll finish before tapping
     await tester.tap(find.byKey(const Key('start')));
     await tester.pumpAndSettle();
+    // It's the parent's own phone: setup ends on the parent screen, not pinned yet.
+    expect(h.kiosk.locked, isFalse);
+    expect(h.store.childMode, isFalse);
+    expect(find.text('Give to Mia'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('give-to-child')));
+    await tester.pumpAndSettle();
     expect(h.kiosk.locked, isTrue);
+    expect(h.store.childMode, isTrue);
     expect(find.byKey(const Key('tile-g')), findsOneWidget);
   });
 
@@ -78,7 +88,7 @@ void main() {
     expect(find.byKey(const Key('tile-g')), findsOneWidget);
   });
 
-  testWidgets('parent gate: a short tap does nothing; a 3-second hold + right PIN opens the parent area', (
+  testWidgets('parent gate: a short tap does nothing; a 3-second hold + right PIN gives the parent the phone back', (
     tester,
   ) async {
     final h = Harness(setUpChild());
@@ -104,8 +114,9 @@ void main() {
     expect(h.kiosk.locked, isTrue);
 
     await typePin(tester, '1234');
-    expect(find.text("Mia's settings"), findsOneWidget);
+    expect(find.byKey(const Key('give-to-child')), findsOneWidget); // the parent screen
     expect(h.kiosk.locked, isFalse);
+    expect(h.store.childMode, isFalse);
   });
 
   testWidgets('quiet hours: tiles are disabled and "Sleepy time" shows', (tester) async {

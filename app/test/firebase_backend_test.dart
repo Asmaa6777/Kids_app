@@ -67,6 +67,8 @@ void main() {
       'name': 'Uncle Omar',
       'color': 'blue',
       'order': 1,
+      'caps': <String>[], // nothing extra until the parent turns it on
+      'trusted': false,
     });
     expect((await db.doc('users/parent-uid').get()).data(), {'familyId': fid});
   });

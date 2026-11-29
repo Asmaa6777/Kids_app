@@ -29,7 +29,10 @@ class FamilyCallApp extends StatefulWidget {
 
 class _FamilyCallAppState extends State<FamilyCallApp> {
   // Created once, not on every rebuild (rebuilding a router resets navigation).
-  late final GoRouter _router = buildRouter(initialLocation: widget.initialLocation ?? _startLocation());
+  late final GoRouter _router = buildRouter(
+    initialLocation: widget.initialLocation ?? _startLocation(),
+    store: widget.store,
+  );
 
   StreamSubscription<Map<String, String>>? _pushSub;
   bool _tokenSent = false;
@@ -69,10 +72,13 @@ class _FamilyCallAppState extends State<FamilyCallApp> {
     if (who != null) _router.push('/incoming/$who');
   }
 
+  /// Welcome until set up. A relative's phone: their view. The parent's phone:
+  /// the parent screen, or the child home if the child still has the phone.
   String _startLocation() {
     final s = widget.store.state;
     if (!s.isSetUp) return '/';
-    return s.role == Role.family ? '/family' : '/home';
+    if (s.role == Role.family) return '/family';
+    return s.childMode ? '/home' : '/parent-home';
   }
 
   @override

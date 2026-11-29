@@ -24,6 +24,9 @@ abstract interface class FamilyBackend {
   Future<Invite> createInvite(String familyId, String contactId);
   Future<void> deleteFamily(String familyId);
 
+  /// What a relative may do, stored on their contact tile (the rules read it from there).
+  Future<void> saveAccess(String familyId, String contactId, Set<Capability> caps, {required bool trusted});
+
   // ---- relative ----
 
   Future<JoinResult> redeemInvite(String code, String name);
@@ -40,6 +43,12 @@ abstract interface class FamilyBackend {
   Future<void> ring(String familyId, String contactId, {required bool iAmChild});
   Future<CallToken> callToken(String familyId, String contactId);
   Future<void> registerPushToken(String token);
+
+  // ---- grown-ups only (owner, or a relative with Capability.parentNotes) ----
+
+  /// Newest first. The server refuses this stream to anyone without the capability.
+  Stream<List<ParentNote>> watchNotes(String familyId);
+  Future<void> addNote(String familyId, String text, {required String authorName});
 }
 
 /// What the server knows about the family (the parts every member may read).

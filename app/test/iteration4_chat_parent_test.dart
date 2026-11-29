@@ -114,7 +114,7 @@ void main() {
 
   group('parent area', () {
     Future<Harness> openParent(WidgetTester tester) async {
-      final h = Harness(setUpChild());
+      final h = Harness(setUpChild(childMode: false)); // the parent has the phone
       await h.pump(tester, at: '/parent');
       return h;
     }
@@ -188,11 +188,12 @@ void main() {
       expect(find.text('New PIN'), findsNothing); // dialog closed
     });
 
-    testWidgets('"Lock & exit" pins the app again and goes home', (tester) async {
+    testWidgets('"Give to Mia" pins the app, turns on child mode and shows her home', (tester) async {
       final h = await openParent(tester);
       await tester.tap(find.byKey(const Key('back-to-child')));
       await tester.pumpAndSettle();
       expect(h.kiosk.locked, isTrue);
+      expect(h.store.childMode, isTrue);
       expect(find.byKey(const Key('tile-g')), findsOneWidget);
     });
   });

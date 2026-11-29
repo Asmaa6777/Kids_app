@@ -117,6 +117,7 @@ class FirebaseFamilyBackend implements FamilyBackend {
         'name': c.name,
         'color': c.color.name,
         'order': i,
+        ...accessToMap(c.caps, trusted: c.trusted),
       }, SetOptions(merge: true)); // merge keeps 'uid' of relatives who already joined
     }
     await batch.commit();
@@ -139,6 +140,15 @@ class FirebaseFamilyBackend implements FamilyBackend {
 
   @override
   Future<void> deleteFamily(String familyId) => functions.call('deleteFamily', {'familyId': familyId});
+
+  static Map<String, Object?> accessToMap(Set<Capability> caps, {required bool trusted}) => {
+    'caps': [for (final c in caps) c.name],
+    'trusted': trusted,
+  };
+
+  @override
+  Future<void> saveAccess(String familyId, String contactId, Set<Capability> caps, {required bool trusted}) =>
+      _family(familyId).collection('contacts').doc(contactId).update(accessToMap(caps, trusted: trusted));
 
   // ---------------------------------------------------------------- relative
 
@@ -172,7 +182,13 @@ class FirebaseFamilyBackend implements FamilyBackend {
         settings: settingsFromMap(fam!['settings'] as Map<String, dynamic>?),
         contacts: [
           for (final d in docs)
-            Contact(id: d.id, name: d['name'] as String, color: FamilyColor.byName(d['color'] as String)),
+            Contact(
+              id: d.id,
+              name: d['name'] as String,
+              color: FamilyColor.byName(d['color'] as String),
+              caps: Contact.capsFromNames(d.data()['caps'] as List?),
+              trusted: d.data()['trusted'] == true,
+            ),
         ],
         joined: {
           for (final d in docs)
@@ -240,6 +256,37 @@ class FirebaseFamilyBackend implements FamilyBackend {
   Future<void> registerPushToken(String token) => db.doc('users/$_uid').set({
     'fids': FieldValue.arrayUnion([token]),
   }, SetOptions(merge: true));
+
+  // ---------------------------------------------------------------- grown-ups only
+
+  @override
+  Stream<List<ParentNote>> watchNotes(String familyId) => _family(familyId)
+      .collection('notes')
+      .orderBy('createdAt', descending: true)
+      .limit(200)
+      .snapshots()
+      .map(
+        (s) => [
+          for (final d in s.docs)
+            ParentNote(
+              id: d.id,
+              authorName: d['authorName'] as String,
+              text: d['text'] as String,
+              // A note we just wrote has no server time yet: show it as "now".
+              at: (d.data()['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+              mine: d['authorUid'] == auth.currentUser?.uid,
+            ),
+        ],
+      );
+
+  @override
+  Future<void> addNote(String familyId, String text, {required String authorName}) =>
+      _family(familyId).collection('notes').add({
+        'authorUid': _uid, // the rules check this is really you
+        'authorName': authorName,
+        'text': text,
+        'createdAt': FieldValue.serverTimestamp(), // and that the server set the time
+      });
 }
 
 class _CloudCallables implements Callables {

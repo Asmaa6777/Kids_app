@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../backend/family_backend.dart';
 import '../logic/invite_code.dart';
+import '../logic/permissions.dart';
 import '../logic/pin.dart';
 import '../logic/quiet_hours.dart';
 import '../theme/colors.dart';
@@ -80,6 +81,19 @@ class FamilyStore extends ChangeNotifier {
   bool get isQuiet => _state.role == Role.child && isQuietTime(_state.settings, now);
   bool get _iAmChild => _state.role != Role.family;
 
+  /// This is the parent's phone (the family owner), not a relative's.
+  bool get isOwnerDevice => _state.role != Role.family;
+
+  /// The child is using the parent's phone right now (pinned, child home showing).
+  bool get childMode => _state.childMode;
+
+  /// On a relative's phone: their own contact tile, which carries what the parent allowed.
+  Contact? get myContact =>
+      _state.role == Role.family ? _state.contacts.where((c) => c.id == _state.myContactId).firstOrNull : null;
+
+  /// May this phone use [cap]? (The server checks the same rule.)
+  bool can(Capability cap) => PermissionPolicy.can(isOwner: isOwnerDevice, me: myContact, cap: cap);
+
   Contact? contact(String id) => id == 'child'
       ? Contact(id: 'child', name: _state.childName.isEmpty ? 'Mia' : _state.childName, color: FamilyColor.blue)
       : _state.contacts.where((c) => c.id == id).firstOrNull;
@@ -100,15 +114,20 @@ class FamilyStore extends ChangeNotifier {
     _subs['family'] ??= b.watchFamily(fid).listen((f) {
       _update(_state.copyWith(childName: f.childName, settings: f.settings, contacts: f.contacts, joined: f.joined));
       _syncThreads();
+      _syncNotes(); // the parent may have just turned notes on or off for us
     }, onError: (Object e) => lastError = '$e');
     _syncThreads();
+    _syncNotes();
   }
+
+  /// Subscriptions that aren't chat threads.
+  static const _notThreads = {'family', 'notes'};
 
   /// One message subscription per conversation this device takes part in.
   void _syncThreads() {
     final wanted = _iAmChild ? {for (final c in _state.contacts) c.id} : {'child'};
     for (final id in [..._subs.keys]) {
-      if (id != 'family' && !wanted.contains(id)) _subs.remove(id)!.cancel();
+      if (!_notThreads.contains(id) && !wanted.contains(id)) _subs.remove(id)!.cancel();
     }
     for (final uiId in wanted) {
       var first = true;
@@ -122,12 +141,41 @@ class FamilyStore extends ChangeNotifier {
     }
   }
 
+  /// Watch the notes only while we're allowed to: the server would refuse the
+  /// stream anyway, and when the parent turns notes off the old ones disappear.
+  void _syncNotes() {
+    if (!can(Capability.parentNotes)) {
+      _subs.remove('notes')?.cancel();
+      if (_state.notes.isNotEmpty) _update(_state.copyWith(notes: const []));
+      return;
+    }
+    _subs['notes'] ??= backend!
+        .watchNotes(_state.familyId!)
+        .listen((list) => _update(_state.copyWith(notes: list)), onError: (Object e) => lastError = '$e');
+  }
+
   @override
   void dispose() {
     for (final s in _subs.values) {
       s.cancel();
     }
     super.dispose();
+  }
+
+  // ---------- parent mode / child mode (the child uses the parent's phone) ----------
+
+  /// The parent hands over the phone. The screen calls `Kiosk.lock()` too.
+  void startChildMode() {
+    if (_state.childMode) return;
+    _update(_state.copyWith(childMode: true));
+    _log('Phone handed to ${_state.childName}');
+  }
+
+  /// Only after the parent PIN (see GateScreen).
+  void endChildMode() {
+    if (!_state.childMode) return;
+    _update(_state.copyWith(childMode: false));
+    _log('Parent took the phone back');
   }
 
   // ---------- onboarding ----------
@@ -243,6 +291,19 @@ class FamilyStore extends ChangeNotifier {
     _remote((b, fid) => b.saveSettings(fid, settings));
   }
 
+  /// What a relative may do beyond calling, messaging and playing.
+  void setAccess(String contactId, Set<Capability> caps, {required bool trusted}) {
+    final c = contact(contactId);
+    if (c == null || contactId == 'child') return;
+    _update(
+      _state.copyWith(
+        contacts: [for (final x in _state.contacts) x.id == contactId ? x.copyWith(caps: caps, trusted: trusted) : x],
+      ),
+    );
+    _log('Changed what ${c.name} can do: ${PermissionPolicy.describe(contact(contactId)!)}');
+    _remote((b, fid) => b.saveAccess(fid, contactId, caps, trusted: trusted));
+  }
+
   /// A single-use code for one contact tile. Online, the server creates it.
   Future<Invite> createInvite(String contactId) async {
     final invite = online
@@ -310,4 +371,28 @@ class FamilyStore extends ChangeNotifier {
 
   void logCall(String contactId, Duration length) =>
       _log('Video call with ${contact(contactId)?.name ?? contactId} (${length.inMinutes} min)');
+
+  // ---------- parent notes (grown-ups only) ----------
+
+  List<ParentNote> get notes => _state.notes;
+
+  static const maxNoteLength = 2000; // same limit as firestore.rules
+
+  /// Returns null on success, or a message to show.
+  String? addNote(String text) {
+    text = text.trim();
+    if (text.isEmpty) return 'Write something first';
+    if (text.length > maxNoteLength) return 'That note is too long';
+    if (!can(Capability.parentNotes)) return "The parent hasn't turned on notes for you";
+    final author = isOwnerDevice ? 'Parent' : (myContact?.name ?? _state.me?.name ?? 'Family');
+
+    if (online) {
+      // Firestore shows our own write in the live stream right away.
+      _remote((b, fid) => b.addNote(fid, text, authorName: author));
+      return null;
+    }
+    final note = ParentNote(id: 'n${now.microsecondsSinceEpoch}', authorName: author, text: text, at: now, mine: true);
+    _update(_state.copyWith(notes: [note, ..._state.notes].take(200).toList()));
+    return null;
+  }
 }

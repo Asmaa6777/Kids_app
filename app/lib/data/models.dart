@@ -3,25 +3,119 @@ import '../theme/colors.dart';
 /// Plain data classes. Each one can turn itself into JSON and back, so the same
 /// classes work with local storage today and Firestore later.
 
+/// Which side of the family this device is.
+///
+/// [child] = the family owner: the **parent's own phone**. The child has no
+/// phone; they use this one in child mode (see [FamilyState.childMode]).
+/// [family] = a relative's phone (grandma, dad abroad, an aunt…).
 enum Role { child, family }
+
+/// Extra things a relative may do. Calling, messaging and playing are always
+/// allowed: being a contact tile is the permission for those.
+/// Everything here is off until the parent turns it on.
+///
+/// The names are stored in Firestore and checked by `firebase/firestore.rules`;
+/// change both together.
+enum Capability {
+  parentNotes('Parent notes', 'Read and write private notes between the grown-ups'),
+  calendar('Calendar', 'See and add school events, exams and visits'),
+  homeworkHour('Homework hour', 'Have a regular homework time by video'),
+  progress('Weekly summary', 'See what the child did this week'),
+  approve('Approve', 'Approve what other relatives make for the child');
+
+  const Capability(this.label, this.help);
+  final String label;
+  final String help;
+}
+
+/// Ready-made sets of capabilities, so the parent doesn't have to tick every box.
+enum MemberPreset {
+  relative('Relative', {}),
+  helper('Helper', {Capability.homeworkHour}),
+  coParent('Co-parent', {
+    Capability.parentNotes,
+    Capability.calendar,
+    Capability.homeworkHour,
+    Capability.progress,
+    Capability.approve,
+  });
+
+  const MemberPreset(this.label, this.caps);
+  final String label;
+  final Set<Capability> caps;
+}
 
 /// A person the child is allowed to talk to.
 class Contact {
-  const Contact({required this.id, required this.name, required this.color});
+  const Contact({required this.id, required this.name, required this.color, this.caps = const {}, this.trusted = false});
 
   final String id;
   final String name;
   final FamilyColor color;
 
-  Contact copyWith({String? name, FamilyColor? color}) =>
-      Contact(id: id, name: name ?? this.name, color: color ?? this.color);
+  /// What the parent turned on for this person (see [Capability]).
+  final Set<Capability> caps;
 
-  Map<String, Object?> toJson() => {'id': id, 'name': name, 'color': color.name};
+  /// Things this person makes for the child show without the parent approving each one.
+  final bool trusted;
+
+  Contact copyWith({String? name, FamilyColor? color, Set<Capability>? caps, bool? trusted}) => Contact(
+    id: id,
+    name: name ?? this.name,
+    color: color ?? this.color,
+    caps: caps ?? this.caps,
+    trusted: trusted ?? this.trusted,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'color': color.name,
+    'caps': [for (final c in caps) c.name],
+    'trusted': trusted,
+  };
 
   factory Contact.fromJson(Map<String, Object?> j) => Contact(
     id: j['id'] as String,
     name: j['name'] as String,
     color: FamilyColor.byName(j['color'] as String? ?? 'coral'),
+    caps: capsFromNames(j['caps'] as List?),
+    trusted: j['trusted'] as bool? ?? false,
+  );
+
+  /// Unknown names (from a newer app version) are skipped instead of crashing.
+  static Set<Capability> capsFromNames(List<Object?>? names) => {
+    for (final n in names ?? const []) ?Capability.values.asNameMap()[n],
+  };
+}
+
+/// A private note between the grown-ups (school news, a teacher's message…).
+/// The child never sees these.
+class ParentNote {
+  const ParentNote({required this.id, required this.authorName, required this.text, required this.at, this.mine = false});
+
+  final String id;
+  final String authorName;
+  final String text;
+  final DateTime at;
+
+  /// Written on this phone (shown on the right / highlighted).
+  final bool mine;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'author': authorName,
+    'text': text,
+    'at': at.millisecondsSinceEpoch,
+    'mine': mine,
+  };
+
+  factory ParentNote.fromJson(Map<String, Object?> j) => ParentNote(
+    id: j['id'] as String,
+    authorName: j['author'] as String,
+    text: j['text'] as String,
+    at: DateTime.fromMillisecondsSinceEpoch(j['at'] as int),
+    mine: j['mine'] as bool? ?? false,
   );
 }
 
@@ -164,10 +258,20 @@ class FamilyState {
     this.familyId,
     this.myContactId,
     this.joined = const {},
+    this.childMode = false,
+    this.notes = const [],
   });
 
   final bool isSetUp;
   final Role? role;
+
+  /// The parent handed their phone to the child: the child home is showing and
+  /// the app is pinned. Saved, so restarting the app doesn't unlock the phone.
+  /// Only the parent PIN turns it off.
+  final bool childMode;
+
+  /// Private notes between the grown-ups, newest first.
+  final List<ParentNote> notes;
   final String childName;
 
   /// "salt:hash" — see `logic/pin.dart`. Never the PIN itself.
@@ -219,6 +323,8 @@ class FamilyState {
     String? familyId,
     String? myContactId,
     Set<String>? joined,
+    bool? childMode,
+    List<ParentNote>? notes,
   }) => FamilyState(
     isSetUp: isSetUp ?? this.isSetUp,
     role: role ?? this.role,
@@ -234,6 +340,8 @@ class FamilyState {
     familyId: familyId ?? this.familyId,
     myContactId: myContactId ?? this.myContactId,
     joined: joined ?? this.joined,
+    childMode: childMode ?? this.childMode,
+    notes: notes ?? this.notes,
   );
 
   Map<String, Object?> toJson() => {
@@ -253,6 +361,8 @@ class FamilyState {
     'familyId': familyId,
     'myContactId': myContactId,
     'joined': joined.toList(),
+    'childMode': childMode,
+    'notes': [for (final n in notes) n.toJson()],
   };
 
   factory FamilyState.fromJson(Map<String, Object?> j) {
@@ -276,6 +386,8 @@ class FamilyState {
       familyId: j['familyId'] as String?,
       myContactId: j['myContactId'] as String?,
       joined: {...((j['joined'] as List?) ?? const []).cast<String>()},
+      childMode: j['childMode'] as bool? ?? false,
+      notes: [for (final n in list('notes')) ParentNote.fromJson(n)],
     );
   }
 }

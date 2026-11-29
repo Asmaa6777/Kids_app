@@ -8,7 +8,9 @@ rules_version = '2';
 // Data layout:
 //   families/{fid}                          childName, ownerUid, settings
 //   families/{fid}/members/{uid}            role: 'owner' (parent + child device) | 'relative' (+ contactId)
-//   families/{fid}/contacts/{cid}           a tile on the child's home: name, color, order, uid (once joined)
+//   families/{fid}/contacts/{cid}           a tile on the child's home: name, color, order, uid (once joined),
+//                                           caps + trusted (what the parent lets this relative do)
+//   families/{fid}/notes/{id}               private notes between the grown-ups (child never sees them)
 //   families/{fid}/threads/{cid}/messages   the chat between the child and contact cid
 //   families/{fid}/calls/{callId}           a ringing call (a Cloud Function sends the push)
 //   families/{fid}/activity/{id}            the parent's activity log
@@ -42,6 +44,13 @@ service cloud.firestore {
     // The owner (child device) talks to everyone; a relative only to the child, in their own thread.
     function inThread(fid, cid) {
       return isOwner(fid) || (isMember(fid) && myContact(fid) == cid);
+    }
+
+    // What the parent turned on for a relative is stored on their contact tile.
+    // Only the owner can write contacts, so a relative can't give themselves anything.
+    function hasCap(fid, cap) {
+      return isOwner(fid) || (isMember(fid) && myContact(fid) != null
+        && cap in get(/databases/$(database)/documents/families/$(fid)/contacts/$(myContact(fid))).data.get('caps', []));
     }
 
     // Which side of the conversation the writer is.
@@ -101,10 +110,10 @@ service cloud.firestore {
 
         // 'uid' links a tile to a relative's account. Only redeemInvite sets it.
         allow create: if isOwner(fid)
-          && request.resource.data.keys().hasOnly(['name', 'color', 'order'])
+          && request.resource.data.keys().hasOnly(['name', 'color', 'order', 'caps', 'trusted'])
           && validContact(request.resource.data);
         allow update: if isOwner(fid)
-          && request.resource.data.keys().hasOnly(['name', 'color', 'order', 'uid'])
+          && request.resource.data.keys().hasOnly(['name', 'color', 'order', 'uid', 'caps', 'trusted'])
           && request.resource.data.get('uid', null) == resource.data.get('uid', null)
           && validContact(request.resource.data);
         allow delete: if isOwner(fid);
@@ -112,7 +121,11 @@ service cloud.firestore {
         function validContact(d) {
           return d.name is string && d.name.size() >= 1 && d.name.size() <= 20
             && d.color in ['coral', 'yellow', 'green', 'blue', 'purple', 'pink']
-            && d.order is int;
+            && d.order is int
+            // Must match the Capability enum in app/lib/data/models.dart.
+            && (!('caps' in d) || (d.caps is list && d.caps.size() <= 10
+                && d.caps.hasOnly(['parentNotes', 'calendar', 'homeworkHour', 'progress', 'approve'])))
+            && (!('trusted' in d) || d.trusted is bool);
         }
       }
 
@@ -153,6 +166,21 @@ service cloud.firestore {
 
       match /activity/{id} {
         allow read, create: if isOwner(fid);
+      }
+
+      // Notes between the grown-ups. Like messages: the server sets the time,
+      // you can only write as yourself, and nothing can be edited afterwards.
+      match /notes/{nid} {
+        allow read: if hasCap(fid, 'parentNotes');
+        allow create: if hasCap(fid, 'parentNotes')
+          && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'text', 'createdAt'])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() >= 1 && request.resource.data.authorName.size() <= 30
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
       }
     }
 

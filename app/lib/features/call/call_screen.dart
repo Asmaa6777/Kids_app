@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../data/family_store.dart';
 import '../../data/models.dart';
 import '../../services/call_service.dart';
+import '../../services/kiosk.dart';
 import '../../services/speaker.dart';
 import '../../theme/colors.dart';
 import '../../widgets/bubbly_button.dart';
@@ -320,7 +321,19 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
                       key: const Key('accept'),
                       color: FamilyColor.green,
                       semanticLabel: 'Answer',
-                      onPressed: () => context.pushReplacement('/call/${c.id}?answer=1'),
+                      onPressed: () {
+                        final store = context.read<FamilyStore>();
+                        if (store.isOwnerDevice && !store.childMode) {
+                          // The call is for the child, on the parent's phone: answering
+                          // hands the phone over (pinned). `go` also clears the grown-up
+                          // screens underneath, so hanging up lands on the child home.
+                          store.startChildMode();
+                          context.read<Kiosk>().lock();
+                          context.go('/call/${c.id}?answer=1');
+                        } else {
+                          context.pushReplacement('/call/${c.id}?answer=1');
+                        }
+                      },
                       child: const Center(child: Icon(Icons.videocam_rounded, size: 46)),
                     ),
                   ),

@@ -8,7 +8,8 @@ import '../../theme/colors.dart';
 import '../../widgets/back_button.dart';
 import '../../widgets/pin_pad.dart';
 
-/// "Grown-ups only": the parent PIN unlocks the app (unpins it) and opens the parent area.
+/// "Grown-ups only": the parent PIN ends child mode, unpins the app and gives
+/// the parent their phone back (the parent screen).
 class GateScreen extends StatelessWidget {
   const GateScreen({super.key});
 
@@ -41,9 +42,11 @@ class GateScreen extends StatelessWidget {
             Center(
               child: PinPad(
                 onComplete: (pin) {
-                  if (!context.read<FamilyStore>().checkPin(pin)) return false;
+                  final store = context.read<FamilyStore>();
+                  if (!store.checkPin(pin)) return false;
+                  store.endChildMode(); // first, so the router lets us into grown-up screens
                   context.read<Kiosk>().unlock();
-                  context.pushReplacement('/parent');
+                  context.go('/parent-home');
                   return true;
                 },
               ),

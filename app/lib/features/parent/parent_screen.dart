@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/family_store.dart';
 import '../../data/models.dart';
+import '../../logic/permissions.dart';
 import '../../logic/quiet_hours.dart';
 import '../../services/kiosk.dart';
 import '../../theme/colors.dart';
@@ -29,9 +30,10 @@ class ParentScreen extends StatelessWidget {
         actions: [
           TextButton.icon(
             key: const Key('back-to-child'),
-            icon: const Icon(Icons.lock_rounded),
-            label: const Text('Lock & exit'),
+            icon: const Icon(Icons.child_care_rounded),
+            label: Text('Give to ${s.childName}'),
             onPressed: () {
+              store.startChildMode();
               context.read<Kiosk>().lock();
               context.go('/home');
             },
@@ -42,7 +44,8 @@ class ParentScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           _Panel(
-            title: 'Who she can talk to',
+            title: 'Who ${s.childName} can talk to',
+            subtitle: 'Tap a name to choose what that person can do, like parent notes for a co-parent.',
             children: [
               for (final (i, c) in s.contacts.indexed)
                 Row(
@@ -50,7 +53,26 @@ class ParentScreen extends StatelessWidget {
                   children: [
                     FamilyAvatar(ring: c.color.main, size: 44),
                     const SizedBox(width: 10),
-                    Expanded(child: Text(c.name, style: const TextStyle(fontSize: 18))),
+                    Expanded(
+                      child: InkWell(
+                        key: Key('access-${c.id}'),
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => _editAccess(context, store, c),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(c.name, style: const TextStyle(fontSize: 18)),
+                              Text(
+                                PermissionPolicy.describe(c),
+                                style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                     IconButton(
                       key: Key('up-${c.id}'),
                       tooltip: 'Move up',
@@ -317,6 +339,11 @@ class ParentScreen extends StatelessWidget {
     if (ok == true) store.removeContact(c.id);
   }
 
+  Future<void> _editAccess(BuildContext context, FamilyStore store, Contact c) async {
+    final result = await showDialog<(Set<Capability>, bool)>(context: context, builder: (_) => _AccessDialog(c));
+    if (result != null) store.setAccess(c.id, result.$1, trusted: result.$2);
+  }
+
   Future<void> _addContact(BuildContext context, FamilyStore store) async {
     final result = await showDialog<(String, FamilyColor)>(context: context, builder: (_) => const _AddContactDialog());
     if (result != null) store.addContact(result.$1, result.$2);
@@ -376,6 +403,85 @@ class _Panel extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// What one relative may do: start from a preset, then switch single features
+/// on or off. Calling, messaging and playing are always on for family members.
+class _AccessDialog extends StatefulWidget {
+  const _AccessDialog(this.contact);
+  final Contact contact;
+
+  @override
+  State<_AccessDialog> createState() => _AccessDialogState();
+}
+
+class _AccessDialogState extends State<_AccessDialog> {
+  late Set<Capability> _caps = {...widget.contact.caps};
+  late bool _trusted = widget.contact.trusted;
+
+  @override
+  Widget build(BuildContext context) {
+    final preset = PermissionPolicy.presetOf(_caps);
+    return AlertDialog(
+      title: Text('What ${widget.contact.name} can do'),
+      content: SizedBox(
+        // A fixed width stops the dialog from measuring every switch tile first.
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Calling, messages and games are always on.',
+                style: TextStyle(color: AppColors.muted),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final p in MemberPreset.values)
+                    ChoiceChip(
+                      key: Key('preset-${p.name}'),
+                      label: Text(p.label),
+                      selected: preset == p,
+                      onSelected: (_) => setState(() => _caps = {...p.caps}),
+                    ),
+                ],
+              ),
+              SwitchListTile(
+                key: const Key('toggle-trusted'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Trusted'),
+                subtitle: const Text('What they make for the child shows without asking you first'),
+                value: _trusted,
+                onChanged: (v) => setState(() => _trusted = v),
+              ),
+              const Divider(),
+              for (final cap in Capability.values)
+                SwitchListTile(
+                  key: Key('cap-${cap.name}'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(cap.label),
+                  subtitle: Text(cap.help),
+                  value: _caps.contains(cap),
+                  onChanged: (on) => setState(() => _caps = on ? {..._caps, cap} : ({..._caps}..remove(cap))),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          key: const Key('save-access'),
+          onPressed: () => Navigator.pop(context, (_caps, _trusted)),
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
 }
 
 /// Its own StatefulWidget so it owns the TextEditingController and disposes it

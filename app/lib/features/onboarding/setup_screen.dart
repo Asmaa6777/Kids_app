@@ -3,12 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/family_store.dart';
-import '../../services/kiosk.dart';
 import '../../theme/colors.dart';
 import '../../widgets/bubbly_button.dart';
 import '../../widgets/pin_pad.dart';
 
-/// Parent setup wizard: child's name → choose PIN → repeat PIN → safety checklist.
+/// Parent setup wizard: child's name → choose PIN → repeat PIN → how handing over the phone works.
 ///
 /// One StatefulWidget with a `_step` counter is simpler than four routes,
 /// and the half-typed answers stay in memory while the parent moves back and forth.
@@ -175,45 +174,41 @@ class _Checklist extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text('Almost done!', style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 6),
+        Text(
+          '$childName uses the app on your phone. Here is how handing it over works:',
+          style: const TextStyle(color: AppColors.muted),
+        ),
         const SizedBox(height: 14),
         item(
-          Icons.push_pin_rounded,
-          FamilyColor.blue,
-          'The app pins itself',
-          'Tap "Start" and accept "Pin this app?". Home and Recents are blocked until you unlock it.',
-        ),
-        item(
-          Icons.block_rounded,
-          FamilyColor.coral,
-          'Remove WhatsApp & Messenger',
-          'From this device. The strongest protection of all.',
-        ),
-        item(
-          Icons.family_restroom_rounded,
+          Icons.child_care_rounded,
           FamilyColor.green,
-          'Optional: Google Family Link',
-          'Adds screen-time limits and app approval on top of this app.',
+          'Tap "Give to $childName"',
+          'The app pins itself: Home, Recents and your other apps are blocked. Accept "Pin this app?" the first time.',
         ),
         item(
           Icons.lock_rounded,
           FamilyColor.purple,
           'Your secret door',
-          'Hold the top-left corner for 3 seconds, then type your PIN.',
+          'To get your phone back, hold the top-left corner for 3 seconds, then type your PIN.',
+        ),
+        item(
+          Icons.do_not_disturb_on_rounded,
+          FamilyColor.coral,
+          'Turn on Do Not Disturb',
+          "So your own messages don't pop up while $childName has your phone.",
         ),
         const SizedBox(height: 6),
         BubblyButton(
           key: const Key('start'),
           color: FamilyColor.green,
-          onPressed: () {
-            context.read<Kiosk>().lock();
-            context.go('/home');
-          },
-          child: Row(
+          onPressed: () => context.go('/parent-home'),
+          child: const Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.check_rounded, size: 30),
-              const SizedBox(width: 8),
-              Flexible(child: Text("Start $childName's app", style: const TextStyle(fontSize: 22))),
+              Icon(Icons.check_rounded, size: 30),
+              SizedBox(width: 8),
+              Flexible(child: Text('Done', style: TextStyle(fontSize: 22))),
             ],
           ),
         ),

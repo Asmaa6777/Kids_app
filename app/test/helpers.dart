@@ -39,8 +39,11 @@ Future<void> typePin(WidgetTester tester, String pin) async {
   await tester.pumpAndSettle();
 }
 
-FamilyState setUpChild({AppSettings settings = const AppSettings()}) {
+/// The parent's phone, set up for Mia with PIN 1234.
+/// [childMode] true (default) = Mia has the phone, so the app opens on her home screen.
+/// false = the parent has it, so the app opens on the parent screen.
+FamilyState setUpChild({AppSettings settings = const AppSettings(), bool childMode = true}) {
   final repo = InMemoryFamilyRepository();
   final s = FamilyStore(repo, repo.state)..completeParentSetup(childName: 'Mia', pin: '1234');
-  return s.state.copyWith(settings: settings);
+  return s.state.copyWith(settings: settings, childMode: childMode);
 }

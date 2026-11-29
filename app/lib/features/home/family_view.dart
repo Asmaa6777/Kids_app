@@ -81,6 +81,9 @@ class FamilyView extends StatelessWidget {
             action('fam-message', Icons.chat_bubble_rounded, FamilyColor.blue, 'Messages', '/chat/child'),
             action('fam-call', Icons.videocam_rounded, FamilyColor.green, 'Video call', '/call/child'),
             action('fam-play', Icons.casino_rounded, FamilyColor.yellow, 'Play a game', '/games/child'),
+            // Only when the parent turned it on for this person (e.g. a co-parent).
+            if (store.can(Capability.parentNotes))
+              action('fam-notes', Icons.sticky_note_2_rounded, FamilyColor.purple, 'Parent notes', '/notes'),
             const Text(
               'You can only reach people the parent approved. Nobody can find this family by searching.',
               textAlign: TextAlign.center,
