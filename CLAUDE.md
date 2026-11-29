@@ -44,6 +44,8 @@ firebase/               ← backend: firestore.rules, storage.rules, Cloud Funct
   rules-tests/          security rules tests (run on the emulators)
   emulate.sh            runs a command against the emulators (strips sandbox proxy/Java env that breaks them)
   README.md             how to connect a real Firebase project + LiveKit, step by step
+pwa/                    ← the real app as a PWA. Uses app/ as a library (path dependency) and changes nothing in it;
+                          lib/web_services.dart = browser versions of the device interfaces (see pwa/README.md)
 prototype/              ← original clickable PWA prototype (no backend), deployed to GitHub Pages
 .github/workflows/
   flutter-app.yml       ← analyze + test + build debug APK (artifact "family-call-debug-apk")
@@ -202,6 +204,8 @@ flutter build apk --debug
 ```
 
 - Prototype: `python3 -m http.server -d prototype 8000`, then open `http://localhost:8000`.
+- PWA: `cd pwa && flutter test && flutter build web --base-href /Kids_app/app/ --no-web-resources-cdn --no-wasm-dry-run`.
+  Keep `app/` free of web-only code; browser behaviour goes in `pwa/lib/web_services.dart`.
 - CI builds a debug APK on every push to `app/`: Actions → "Flutter app" → artifact `family-call-debug-apk`.
 
 ```bash
