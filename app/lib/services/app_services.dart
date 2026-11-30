@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import '../backend/family_backend.dart';
 import 'call_service.dart';
 import 'kiosk.dart';
@@ -26,7 +28,8 @@ class AppServices {
     recorder: DeviceVoiceRecorder(),
     player: DeviceVoicePlayer(),
     calls: defaultCallService(backend: backend),
-    push: backend != null ? FirebasePushService() : NoPushService(),
+    // Web push needs a VAPID key + service worker: not set up yet, so off on the web.
+    push: backend != null && !kIsWeb ? FirebasePushService() : NoPushService(),
   );
 
   factory AppServices.fake() => AppServices(

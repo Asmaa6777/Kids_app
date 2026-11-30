@@ -2,6 +2,8 @@ import 'package:family_call/app/app.dart';
 import 'package:family_call/data/family_repository.dart';
 import 'package:family_call/data/family_store.dart';
 import 'package:family_call/services/app_services.dart';
+import 'package:family_call/theme/app_theme.dart';
+import 'package:family_call/theme/colors.dart';
 import 'package:family_call/widgets/bubbly_button.dart';
 import 'package:family_call/widgets/family_avatar.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,5 +67,13 @@ void main() {
       ),
     );
     expect(find.byKey(const Key('unread-dot')), findsOneWidget);
+  });
+
+  test('every text style uses the Baloo 2 font and the ink colour', () {
+    final t = buildAppTheme().textTheme;
+    for (final style in [t.displaySmall, t.headlineMedium, t.titleLarge, t.bodyLarge, t.bodyMedium, t.labelLarge]) {
+      expect(style!.fontFamily, 'Baloo2');
+      expect(style.color, AppColors.ink);
+    }
   });
 }

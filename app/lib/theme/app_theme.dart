@@ -13,7 +13,6 @@ ThemeData buildAppTheme() {
 
   return base.copyWith(
     textTheme: base.textTheme
-        .apply(bodyColor: AppColors.ink, displayColor: AppColors.ink)
         .copyWith(
           // Big, bold, rounded text: the child is a pre-reader, so words are
           // decoration and the voice (TTS) carries the meaning.
@@ -22,6 +21,9 @@ ThemeData buildAppTheme() {
           titleLarge: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, height: 1.05),
           bodyLarge: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
           bodyMedium: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
+        )
+        // apply() comes LAST: copyWith above replaced those styles with brand-new
+        // TextStyles that have no font, so the font and colour are set on every style here.
+        .apply(fontFamily: 'Baloo2', bodyColor: AppColors.ink, displayColor: AppColors.ink),
   );
 }

@@ -1,7 +1,6 @@
-import 'dart:io';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cross_file/cross_file.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
@@ -213,8 +212,11 @@ class FirebaseFamilyBackend implements FamilyBackend {
     var m = message;
     // Voice notes: upload the recording first, then send its URL in the message.
     if (m.type == MessageType.voice && m.data != null && !m.data!.startsWith('http')) {
-      final name = '${DateTime.now().millisecondsSinceEpoch}.m4a';
-      final url = await uploader.upload(m.data!, 'families/$familyId/threads/$contactId/$name', 'audio/mp4');
+      // Browsers record Opus in WebM; Android records AAC in MP4.
+      final web = m.data!.startsWith('blob:');
+      final name = '${DateTime.now().millisecondsSinceEpoch}.${web ? 'webm' : 'm4a'}';
+      final type = web ? 'audio/webm' : 'audio/mp4';
+      final url = await uploader.upload(m.data!, 'families/$familyId/threads/$contactId/$name', type);
       m = ChatMessage(fromMe: true, type: m.type, data: url, durationSeconds: m.durationSeconds, sentAt: m.sentAt);
     }
     await _family(familyId).collection('threads/$contactId/messages').add(messageToMap(m, iAmChild: iAmChild));
@@ -265,7 +267,13 @@ class _StorageUploader implements FileUploader {
   @override
   Future<String> upload(String localPath, String remotePath, String contentType) async {
     final ref = _storage.ref(remotePath);
-    await ref.putFile(File(localPath), SettableMetadata(contentType: contentType));
+    // XFile reads a phone file and a browser blob: URL through the same API, so this
+    // works on Android and on the web (dart:io File doesn't exist in browsers).
+    final file = localPath.startsWith('blob:')
+        ? XFile.scopedStorage(uri: localPath) // browser: an in-memory recording
+        : XFile.fileSystem(path: localPath); //  phone: a file on disk
+    final bytes = await file.readAsBytes();
+    await ref.putData(bytes, SettableMetadata(contentType: contentType));
     return ref.getDownloadURL();
   }
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -179,8 +180,10 @@ class _Checklist extends StatelessWidget {
         item(
           Icons.push_pin_rounded,
           FamilyColor.blue,
-          'The app pins itself',
-          'Tap "Start" and accept "Pin this app?". Home and Recents are blocked until you unlock it.',
+          kIsWeb ? 'Use the Android app on her tablet' : 'The app pins itself',
+          kIsWeb
+              ? 'A web page cannot lock a device. The web version is for relatives; install the Android app for her.'
+              : 'Tap "Start" and accept "Pin this app?". Home and Recents are blocked until you unlock it.',
         ),
         item(
           Icons.block_rounded,

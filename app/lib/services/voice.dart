@@ -1,14 +1,15 @@
-import 'dart:io';
-
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 /// Push-to-talk voice notes.
 ///
 /// [start] when the finger goes down, [stop] when it lifts; [stop] returns the
-/// file path (or null if nothing was recorded). Real recording uses the
-/// `record` package (Android MediaRecorder under the hood), AAC in an .m4a file.
+/// recording's location (or null if nothing was recorded): a file path on
+/// Android, a `blob:` URL in the browser (browsers have no file system).
+/// Real recording uses the `record` package (Android MediaRecorder, or the
+/// browser's MediaRecorder on the web).
 abstract interface class VoiceRecorder {
   Future<bool> start();
   Future<String?> stop();
@@ -26,6 +27,12 @@ class DeviceVoiceRecorder implements VoiceRecorder {
   Future<bool> start() async {
     try {
       if (!await _recorder.hasPermission()) return false; // asks the first time
+      if (kIsWeb) {
+        // The browser keeps the recording in memory; the path is ignored. Opus is
+        // what every browser can record.
+        await _recorder.start(const RecordConfig(encoder: AudioEncoder.opus), path: '');
+        return true;
+      }
       final dir = await getApplicationDocumentsDirectory();
       final path = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
       await _recorder.start(const RecordConfig(encoder: AudioEncoder.aacLc), path: path);
@@ -39,7 +46,7 @@ class DeviceVoiceRecorder implements VoiceRecorder {
   Future<String?> stop() async {
     try {
       final path = await _recorder.stop();
-      return path != null && File(path).existsSync() ? path : null;
+      return path == null || path.isEmpty ? null : path;
     } on Object {
       return null;
     }
@@ -53,7 +60,9 @@ class DeviceVoicePlayer implements VoicePlayer {
   Future<void> play(String path) async {
     try {
       await _player.stop();
-      await _player.play(DeviceFileSource(path));
+      // Web URLs (uploaded notes, or a fresh blob: recording) vs. a file on the phone.
+      final isUrl = path.startsWith('http') || path.startsWith('blob:');
+      await _player.play(isUrl ? UrlSource(path) : DeviceFileSource(path));
     } on Object {
       // Missing file (e.g. the demo's sample notes): stay quiet.
     }
