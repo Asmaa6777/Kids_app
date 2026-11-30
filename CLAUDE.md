@@ -33,6 +33,9 @@ app/                    ← the real Flutter app (Android first; iOS for relativ
   lib/widgets/          BubblyButton (3D button), FamilyAvatar, PinPad, StickerView, RoundBackButton
   android/.../MainActivity.kt  ← method channel "familycall/kiosk" → startLockTask()/stopLockTask()
   test/                 one test file per iteration + helpers.dart (Harness with AppServices.fake())
+  web/                  PWA shell: manifest, icons, index.html with the Firebase JS import map
+  web/firebasejs/       self-hosted Firebase JS SDK (tool/update_firebase_js.sh refreshes it)
+  e2e/                  two-browser end-to-end test on the emulators (e2e/run.sh)
 firebase/               ← backend: firestore.rules, storage.rules, Cloud Functions (TypeScript), emulator tests
   functions/src/        createInvite, redeemInvite, livekitToken, deleteFamily, onCallCreated, onMessageCreated
   rules-tests/          security rules tests (run on the emulators)
@@ -40,9 +43,9 @@ firebase/               ← backend: firestore.rules, storage.rules, Cloud Funct
   README.md             how to connect a real Firebase project + LiveKit, step by step
 prototype/              ← original clickable PWA prototype (no backend), deployed to GitHub Pages
 .github/workflows/
-  flutter-app.yml       ← analyze + test + build debug APK (artifact "family-call-debug-apk")
+  flutter-app.yml       ← analyze + test + debug APK; web build + two-browser E2E (screenshots artifact)
   firebase.yml          ← security rules + Cloud Functions tests on the emulators
-  deploy.yml            ← publishes prototype/ to GitHub Pages on push to main
+  deploy.yml            ← on push to main: GitHub Pages = Flutter web app at /, prototype at /demo/
   commit-authors.yml    ← checks commit authorship (rule 1)
 ```
 
@@ -70,6 +73,11 @@ Two modes, chosen at build time (`lib/backend/firebase_config.dart`):
   auto-answered calls, tic-tac-toe AI). All earlier tests run in this mode.
 - **Online** (`--dart-define-from-file=firebase.env.json`, or `--dart-define=FIREBASE_EMULATOR=10.0.2.2`):
   real family data in Firestore, invites/tokens/push from Cloud Functions, real LiveKit calls.
+
+Web (PWA), after F5: the same Flutter app builds for the browser and is published on GitHub Pages
+(W1 web-safe voice notes/uploads, PWA icons, font fix; live call ringing via a Firestore listener;
+W3 two-browser E2E test; W2 CI + Pages). The web can't lock a device and has no push yet, so it is
+meant for relatives; the child uses the Android app.
 
 Not done yet: ringing when the app is closed (needs flutter_callkit_incoming + background FCM handler), App Check,
 Google sign-in for relatives (anonymous accounts are lost on reinstall), server-side activity log.
@@ -108,6 +116,12 @@ shrink instead of overflowing on narrow phones.
 - Every rule or function change needs a test in `firebase/rules-tests` or `firebase/functions/test`.
 - The emulator suite has no FCM: under the emulator, `pushToUser` writes to `_pushOutbox` instead (tests read it).
 - Push addresses are FIDs (`register()` / `onRegistered`, admin `fids`), not the deprecated FCM registration tokens.
+- Web: no `dart:io` in `lib/` (use `cross_file` / `kIsWeb`). Build with `--no-web-resources-cdn`; the app must make
+  no third-party requests (the E2E test checks this). Keep `web/firebasejs` in step with `firebase_core_web`.
+- Accessibility: buttons get a `semanticLabel` (BubblyButton then hides its child from screen readers); images
+  such as stickers have labels. The E2E test drives the app through this tree, so missing labels break it.
+- Never show raw exceptions to users (they can contain tokens): show a friendly message, `debugPrint` the details.
+- Calls ring from two sources (FCM push and the live `calls` listener); `FamilyCallApp` rings once per callId.
 
 ## Target: the real Android app
 
@@ -195,4 +209,10 @@ cd firebase && firebase emulators:start                # then: flutter run --dar
 ```
 
 Connecting a real project (Blaze plan, Anonymous auth, Firestore + Storage in europe-west1, LiveKit secrets):
-follow `firebase/README.md`.
+follow `firebase/README.md` (it also covers the web version: Firebase web app, authorized domain, GitHub variables).
+
+```bash
+# Web
+cd app && flutter run -d chrome          # offline demo in the browser
+cd app && e2e/run.sh                     # two-browser E2E on the emulators (needs firebase-tools, Java 21)
+```

@@ -53,12 +53,33 @@ cd app && flutter run --dart-define=FIREBASE_EMULATOR=10.0.2.2   # Android emula
    firebase deploy --only firestore,storage,functions
    ```
 
+   (`firebase deploy` builds the TypeScript functions first; see `predeploy` in `firebase.json`.)
+
 9. **Run the app:**
 
    ```bash
    cd app
    flutter run --dart-define-from-file=firebase.env.json
    ```
+
+## The web version (PWA on GitHub Pages)
+
+The same Flutter app runs in the browser, so relatives can join from any phone or laptop
+without installing anything. It is published at `https://<your-github-name>.github.io/Kids_app/`
+(the old clickable prototype stays at `/demo/`).
+
+1. **Firebase console → Project settings → Your apps → Add app → Web** (`</>`), name it "Family Call web".
+   Copy its `apiKey`, `appId`, `messagingSenderId`, `projectId`, `storageBucket`.
+   (The web app has its own `appId`; the other values match the Android app.)
+2. **Authentication → Settings → Authorized domains → Add domain:** `<your-github-name>.github.io`.
+   Without this, sign-in from the website is refused.
+3. **GitHub → repository Settings → Secrets and variables → Actions → Variables**, add:
+   `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`.
+   (Firebase web keys identify the project; they are not secrets. The security rules protect the data.)
+4. **Merge the branch into `main`.** The "Deploy web app" workflow builds and publishes the site.
+
+Web differences from Android: the browser can't lock the device (use the Android app on the child's tablet),
+and push notifications are off on the web, so a call rings only while the web app is open in a tab.
 
 ## How the pieces fit
 
