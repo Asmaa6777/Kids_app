@@ -1,0 +1,11 @@
+{
+  "name": "familycall-web-e2e",
+  "private": true,
+  "description": "Two-browser end-to-end test of the web app on the Firebase emulators",
+  "scripts": {
+    "test": "node family_flow.js ${SHOTS:-.}"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

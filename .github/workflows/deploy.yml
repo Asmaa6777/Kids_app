@@ -1,9 +1,17 @@
-name: Deploy prototype
+name: Deploy web app
 
+# GitHub Pages:
+#   /        the Family Call web app (Flutter build, installable PWA)
+#   /demo/   the original clickable prototype
+#
+# Real-family mode needs the Firebase *web* app settings as repository variables
+# (Settings → Secrets and variables → Actions → Variables):
+#   FIREBASE_API_KEY, FIREBASE_APP_ID, FIREBASE_SENDER_ID, FIREBASE_PROJECT_ID, FIREBASE_STORAGE_BUCKET
+# Without them the site still works, as the offline demo.
 on:
   push:
     branches: [main]
-    paths: ['prototype/**', '.github/workflows/deploy.yml']
+    paths: ['app/**', 'prototype/**', '.github/workflows/deploy.yml']
   workflow_dispatch:
 
 permissions:
@@ -23,9 +31,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - name: Build the web app
+        working-directory: app
+        env:
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_SENDER_ID: ${{ vars.FIREBASE_SENDER_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
+        run: |
+          flutter pub get
+          flutter build web --release --no-web-resources-cdn --no-wasm-dry-run \
+            --base-href "/${{ github.event.repository.name }}/" \
+            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --dart-define=FIREBASE_APP_ID="$FIREBASE_APP_ID" \
+            --dart-define=FIREBASE_SENDER_ID="$FIREBASE_SENDER_ID" \
+            --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
+            --dart-define=FIREBASE_STORAGE_BUCKET="$FIREBASE_STORAGE_BUCKET"
+      - name: Add the prototype at /demo/
+        run: cp -r prototype app/build/web/demo
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: prototype          # only publish the prototype folder
+          path: app/build/web
       - id: deployment
         uses: actions/deploy-pages@v4
