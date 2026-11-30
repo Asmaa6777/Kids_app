@@ -28,7 +28,14 @@ class StickerView extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => Semantics(
+    // Screen readers (and browser tests) can name the sticker: "heart sticker".
+    label: '${sticker.name} sticker',
+    image: true,
+    child: _circle(),
+  );
+
+  Widget _circle() => Container(
     width: size,
     height: size,
     decoration: BoxDecoration(

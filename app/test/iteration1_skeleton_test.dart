@@ -76,4 +76,21 @@ void main() {
       expect(style.color, AppColors.ink);
     }
   });
+
+  testWidgets('a labelled button is announced once, as its own node', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Row(
+          children: [
+            BubblyButton(semanticLabel: '7', onPressed: () {}, child: const Text('7')),
+            const Text('STEP 2 OF 3'),
+          ],
+        ),
+      ),
+    );
+    expect(find.bySemanticsLabel('7'), findsOneWidget);
+    expect(tester.getSemantics(find.byType(BubblyButton)).label, '7');
+    handle.dispose();
+  });
 }

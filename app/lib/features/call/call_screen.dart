@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../backend/family_backend.dart';
 import '../../data/family_store.dart';
 import '../../data/models.dart';
 import '../../services/call_service.dart';
@@ -71,7 +72,11 @@ class _CallScreenState extends State<CallScreen> {
       session.addListener(_onSession);
       setState(() => _session = session);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      // Never show raw errors: they can contain the call token and mean nothing to a child.
+      // Server messages written for people (e.g. "Sleepy time…") are shown as they are.
+      debugPrint('call failed: $e');
+      final friendly = e is BackendException ? e.message : "Couldn't connect. Check the internet and try again.";
+      if (mounted) setState(() => _error = friendly);
     }
   }
 
@@ -179,10 +184,14 @@ class _CallScreenState extends State<CallScreen> {
                         ),
                         if (_error != null)
                           Center(
-                            child: Text(
-                              _error!,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: AppColors.ink),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 28),
+                              child: Text(
+                                _error!,
+                                key: const Key('call-error'),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: AppColors.ink, fontSize: 20),
+                              ),
                             ),
                           ),
                       ],

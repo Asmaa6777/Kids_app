@@ -3,6 +3,9 @@ import 'dart:math';
 import 'package:family_call/logic/counting.dart';
 import 'package:family_call/logic/memory_game.dart';
 import 'package:family_call/logic/tic_tac_toe.dart';
+import 'package:family_call/app/app.dart';
+import 'package:family_call/backend/family_backend.dart';
+import 'package:family_call/services/app_services.dart';
 import 'package:family_call/services/call_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -140,6 +143,38 @@ void main() {
     });
   });
 
+  group('call errors', () {
+    Future<void> openCallThatFails(WidgetTester tester, Object error) async {
+      final h = Harness(setUpChild());
+      final fake = AppServices.fake();
+      final services = AppServices(
+        speaker: fake.speaker,
+        kiosk: fake.kiosk,
+        recorder: fake.recorder,
+        player: fake.player,
+        calls: _FailingCallService(error),
+        push: fake.push,
+      );
+      tester.view.physicalSize = const Size(800, 1800);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(FamilyCallApp(store: h.store, services: services, initialLocation: '/call/g'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a technical failure shows a friendly message, never the token', (tester) async {
+      await openCallThatFails(tester, Exception('Failed to fetch https://x.livekit.cloud/rtc?access_token=SECRET-JWT'));
+      expect(find.text("Couldn't connect. Check the internet and try again."), findsOneWidget);
+      expect(find.textContaining('SECRET-JWT'), findsNothing);
+      expect(find.textContaining('access_token'), findsNothing);
+    });
+
+    testWidgets('a message from the server (quiet hours) is shown as written', (tester) async {
+      await openCallThatFails(tester, const BackendException('Sleepy time — try again in the morning.'));
+      expect(find.text('Sleepy time — try again in the morning.'), findsOneWidget);
+    });
+  });
+
   group('games', () {
     testWidgets('picker → tic-tac-toe: my X, then the opponent answers', (tester) async {
       final h = Harness(setUpChild());
@@ -198,4 +233,12 @@ void main() {
       expect(find.byKey(const Key('celebration')), findsNothing);
     });
   });
+}
+
+class _FailingCallService implements CallService {
+  _FailingCallService(this.error);
+  final Object error;
+  @override
+  Future<CallSession> start({required String contactId, required String identity, CallTarget? target}) async =>
+      throw error;
 }

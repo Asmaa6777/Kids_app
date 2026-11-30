@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -252,9 +253,12 @@ class ParentScreen extends StatelessWidget {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SelectableText(
+              // Plain Text (not SelectableText): it is exposed to screen readers on every
+              // platform. Copying is done with the button below instead.
+              Text(
                 invite.code,
                 key: const Key('invite-code'),
+                semanticsLabel: 'Code: ${invite.code.split('').join(' ')}',
                 style: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 34,
@@ -266,7 +270,18 @@ class ParentScreen extends StatelessWidget {
               Text('Send it to ${c.name}. They type it in "Join my family". It works once, for 48 hours.'),
             ],
           ),
-          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))],
+          actions: [
+            TextButton.icon(
+              key: const Key('copy-code'),
+              icon: const Icon(Icons.copy_rounded),
+              label: const Text('Copy code'),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: invite.code));
+                messenger.showSnackBar(const SnackBar(content: Text('Code copied — paste it into a message')));
+              },
+            ),
+            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+          ],
         ),
       );
     } on Object catch (e) {

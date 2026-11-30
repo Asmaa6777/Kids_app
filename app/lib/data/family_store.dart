@@ -147,6 +147,8 @@ class FamilyStore extends ChangeNotifier {
     _update(_state.copyWith(isSetUp: true, role: Role.child, childName: childName, pinHash: PinHasher.hash(pin)));
     _log('Device set up');
     if (backend == null) return;
+    // A real family starts clean: drop the offline demo's sample messages and unread dots.
+    _update(_state.copyWith(unread: const {}, messages: const {}));
     try {
       final fid = await backend!.createFamily(
         childName: childName,

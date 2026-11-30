@@ -83,7 +83,12 @@ class _BubblyButtonState extends State<BubblyButton> {
       ),
     );
 
+    // With a semanticLabel, screen readers say only that label (not "1, 1": the
+    // label plus the visible text). container: one node per button, never merged
+    // with text next to it.
+    if (widget.semanticLabel != null) surface = ExcludeSemantics(child: surface);
     return Semantics(
+      container: true,
       button: true,
       enabled: _enabled,
       label: widget.semanticLabel,

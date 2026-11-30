@@ -92,6 +92,8 @@ void main() {
     final fid = child.state.familyId!;
     expect((await db.doc('families/$fid').get()).data()!['ownerUid'], 'parent-uid');
     expect((await db.collection('families/$fid/contacts').get()).docs, hasLength(6));
+    expect(child.state.unread, isEmpty, reason: "a real family doesn't inherit the demo's unread dots");
+    expect(child.state.messages.values.every((m) => m.isEmpty), isTrue, reason: 'no demo messages');
   });
 
   test('a relative joins with a code and becomes that contact', () async {

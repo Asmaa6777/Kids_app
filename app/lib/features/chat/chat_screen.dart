@@ -349,10 +349,16 @@ class _StickerTray extends StatelessWidget {
       crossAxisSpacing: 6,
       children: [
         for (final s in Sticker.values)
-          GestureDetector(
-            key: Key('sticker-${s.name}'),
-            onTap: () => onPick(s),
-            child: FittedBox(child: StickerView(s)),
+          Semantics(
+            button: true,
+            label: 'Send ${s.name} sticker',
+            child: ExcludeSemantics(
+              child: GestureDetector(
+                key: Key('sticker-${s.name}'),
+                onTap: () => onPick(s),
+                child: FittedBox(child: StickerView(s)),
+              ),
+            ),
           ),
       ],
     ),
