@@ -95,8 +95,17 @@ class FamilyStore extends ChangeNotifier {
   final _subs = <String, StreamSubscription<Object?>>{};
   String? _viewing; // the chat currently open, so its messages don't count as unread
 
+  final _incoming = StreamController<({String who, String callId})>.broadcast();
+
+  /// A call is ringing for this device: `who` is the UI id to show (a contact, or 'child').
+  Stream<({String who, String callId})> get incomingCalls => _incoming.stream;
+
   void _listen() {
     final b = backend!, fid = _state.familyId!;
+    _subs['calls'] ??= b.watchIncomingCalls(fid, iAmChild: _iAmChild, myContactId: _state.myContactId).listen((c) {
+      if (isQuiet) return; // sleepy time: the server declines it too
+      _incoming.add((who: _iAmChild ? c.contactId : 'child', callId: c.callId));
+    }, onError: (Object e) => lastError = '$e');
     _subs['family'] ??= b.watchFamily(fid).listen((f) {
       _update(_state.copyWith(childName: f.childName, settings: f.settings, contacts: f.contacts, joined: f.joined));
       _syncThreads();
@@ -108,7 +117,7 @@ class FamilyStore extends ChangeNotifier {
   void _syncThreads() {
     final wanted = _iAmChild ? {for (final c in _state.contacts) c.id} : {'child'};
     for (final id in [..._subs.keys]) {
-      if (id != 'family' && !wanted.contains(id)) _subs.remove(id)!.cancel();
+      if (id != 'family' && id != 'calls' && !wanted.contains(id)) _subs.remove(id)!.cancel();
     }
     for (final uiId in wanted) {
       var first = true;
@@ -127,6 +136,7 @@ class FamilyStore extends ChangeNotifier {
     for (final s in _subs.values) {
       s.cancel();
     }
+    _incoming.close();
     super.dispose();
   }
 
@@ -303,6 +313,9 @@ class FamilyStore extends ChangeNotifier {
 
   /// Rings the other phone (online only; offline the demo "answers" by itself).
   void ring(String contactId) => _remote((b, fid) => b.ring(fid, _thread(contactId), iAmChild: _iAmChild));
+
+  void answerCall(String callId) => _remote((b, fid) => b.setCallStatus(fid, callId, 'answered'));
+  void declineCall(String callId) => _remote((b, fid) => b.setCallStatus(fid, callId, 'declined'));
 
   /// What the call service needs to join the right room.
   ({String familyId, String threadId})? callTarget(String contactId) =>

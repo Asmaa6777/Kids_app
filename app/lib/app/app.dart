@@ -32,7 +32,11 @@ class _FamilyCallAppState extends State<FamilyCallApp> {
   late final GoRouter _router = buildRouter(initialLocation: widget.initialLocation ?? _startLocation());
 
   StreamSubscription<Map<String, String>>? _pushSub;
+  StreamSubscription<({String who, String callId})>? _callSub;
   bool _tokenSent = false;
+
+  /// The same call can be announced twice (push + live listener). Ring once.
+  final _rungCalls = <String>{};
 
   @override
   void initState() {
@@ -40,12 +44,14 @@ class _FamilyCallAppState extends State<FamilyCallApp> {
     widget.store.addListener(_registerPush);
     _registerPush();
     _pushSub = widget.services.push.messages.listen(_onPush);
+    _callSub = widget.store.incomingCalls.listen((c) => _ring(c.who, c.callId));
   }
 
   @override
   void dispose() {
     widget.store.removeListener(_registerPush);
     _pushSub?.cancel();
+    _callSub?.cancel();
     super.dispose();
   }
 
@@ -66,7 +72,12 @@ class _FamilyCallAppState extends State<FamilyCallApp> {
     if (data['familyId'] != s.familyId || widget.store.isQuiet) return;
     // On the child's device the caller is that contact; on a relative's device it's the child.
     final who = s.role == Role.family ? 'child' : data['contactId'];
-    if (who != null) _router.push('/incoming/$who');
+    if (who != null) _ring(who, data['callId'] ?? '');
+  }
+
+  void _ring(String who, String callId) {
+    if (callId.isNotEmpty && !_rungCalls.add(callId)) return;
+    _router.push('/incoming/$who?call=$callId');
   }
 
   String _startLocation() {

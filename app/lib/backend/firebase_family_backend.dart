@@ -233,6 +233,30 @@ class FirebaseFamilyBackend implements FamilyBackend {
       });
 
   @override
+  Stream<IncomingCall> watchIncomingCalls(String familyId, {required bool iAmChild, String? myContactId}) {
+    Query<Map<String, dynamic>> q = _family(familyId)
+        .collection('calls')
+        .where('status', isEqualTo: 'ringing')
+        .where('from', isEqualTo: iAmChild ? 'contact' : 'child');
+    // The rules check every result is on the relative's own line, so the query must say so.
+    if (!iAmChild) q = q.where('contactId', isEqualTo: myContactId);
+    final openedAt = DateTime.now().subtract(const Duration(seconds: 45));
+    return q.snapshots().expand(
+      (s) => [
+        for (final c in s.docChanges)
+          if (c.type == DocumentChangeType.added &&
+              // Ignore old calls nobody answered; a just-written call has no server time yet.
+              ((c.doc['createdAt'] as Timestamp?)?.toDate().isAfter(openedAt) ?? true))
+            IncomingCall(callId: c.doc.id, contactId: c.doc['contactId'] as String),
+      ],
+    );
+  }
+
+  @override
+  Future<void> setCallStatus(String familyId, String callId, String status) =>
+      _family(familyId).collection('calls').doc(callId).update({'status': status});
+
+  @override
   Future<CallToken> callToken(String familyId, String contactId) async {
     final r = await functions.call('livekitToken', {'familyId': familyId, 'contactId': contactId});
     return CallToken(url: r['url'] as String, token: r['token'] as String, room: r['room'] as String);

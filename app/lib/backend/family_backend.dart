@@ -39,6 +39,13 @@ abstract interface class FamilyBackend {
   /// Writes a "ringing" call document; a Cloud Function pushes it to the other phone.
   Future<void> ring(String familyId, String contactId, {required bool iAmChild});
   Future<CallToken> callToken(String familyId, String contactId);
+
+  /// New "ringing" calls *to* this device, while the app is open. (Push covers a closed app.)
+  /// A relative passes their [myContactId], because the rules only let them see their own line.
+  Stream<IncomingCall> watchIncomingCalls(String familyId, {required bool iAmChild, String? myContactId});
+
+  /// 'answered', 'declined' or 'ended' (the only changes the rules allow).
+  Future<void> setCallStatus(String familyId, String callId, String status);
   Future<void> registerPushToken(String token);
 }
 
@@ -68,6 +75,12 @@ class JoinResult {
   final String childName;
   final String contactName;
   final String color;
+}
+
+class IncomingCall {
+  const IncomingCall({required this.callId, required this.contactId});
+  final String callId;
+  final String contactId; // the server thread id (a contact tile)
 }
 
 class CallToken {

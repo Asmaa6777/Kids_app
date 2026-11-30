@@ -45,7 +45,8 @@ GoRouter buildRouter({String initialLocation = '/'}) => GoRouter(
     ),
     GoRoute(
       path: '/incoming/:id',
-      builder: (_, s) => IncomingCallScreen(contactId: s.pathParameters['id']!),
+      builder: (_, s) =>
+          IncomingCallScreen(contactId: s.pathParameters['id']!, callId: s.uri.queryParameters['call'] ?? ''),
     ),
     GoRoute(
       path: '/games/:id',

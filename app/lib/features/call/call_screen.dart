@@ -259,9 +259,12 @@ class _CallScreenState extends State<CallScreen> {
 /// Design page 4: "Grandma is calling". A push notification (FCM) will open
 /// `/incoming/<id>` once the backend exists.
 class IncomingCallScreen extends StatefulWidget {
-  const IncomingCallScreen({super.key, required this.contactId});
+  const IncomingCallScreen({super.key, required this.contactId, this.callId = ''});
 
   final String contactId;
+
+  /// The call document, so answering/declining can tell the caller (empty offline).
+  final String callId;
 
   @override
   State<IncomingCallScreen> createState() => _IncomingCallScreenState();
@@ -310,7 +313,10 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
                       key: const Key('decline'),
                       color: FamilyColor.red,
                       semanticLabel: 'Not now',
-                      onPressed: () => context.canPop() ? context.pop() : context.go('/home'),
+                      onPressed: () {
+                        if (widget.callId.isNotEmpty) context.read<FamilyStore>().declineCall(widget.callId);
+                        context.canPop() ? context.pop() : context.go('/home');
+                      },
                       child: const Center(child: Icon(Icons.call_end_rounded, size: 46, color: Colors.white)),
                     ),
                   ),
@@ -320,7 +326,10 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
                       key: const Key('accept'),
                       color: FamilyColor.green,
                       semanticLabel: 'Answer',
-                      onPressed: () => context.pushReplacement('/call/${c.id}?answer=1'),
+                      onPressed: () {
+                        if (widget.callId.isNotEmpty) context.read<FamilyStore>().answerCall(widget.callId);
+                        context.pushReplacement('/call/${c.id}?answer=1');
+                      },
                       child: const Center(child: Icon(Icons.videocam_rounded, size: 46)),
                     ),
                   ),

@@ -179,6 +179,57 @@ void main() {
     expect(child.callTarget('g')!.threadId, 'g');
   });
 
+  test('calls ring live on the other phone (no push needed while the app is open)', () async {
+    final (child, grandma) = await parentAndGrandma();
+    final childRings = <({String who, String callId})>[];
+    final grandmaRings = <({String who, String callId})>[];
+    child.incomingCalls.listen(childRings.add);
+    grandma.incomingCalls.listen(grandmaRings.add);
+
+    grandma.ring('child');
+    await settle();
+    expect(childRings.map((c) => c.who), ['g'], reason: "the tablet shows Grandma's tile calling");
+    expect(grandmaRings, isEmpty, reason: 'you never ring yourself');
+
+    child.ring('g');
+    await settle();
+    expect(grandmaRings.map((c) => c.who), ['child']);
+
+    child.answerCall(childRings.single.callId);
+    grandma.declineCall(grandmaRings.single.callId);
+    await child.pendingWrites;
+    await grandma.pendingWrites;
+    final calls = {
+      for (final d in (await db.collection('families/${child.state.familyId}/calls').get()).docs) d.id: d['status'],
+    };
+    expect(calls[childRings.single.callId], 'answered');
+    expect(calls[grandmaRings.single.callId], 'declined');
+  });
+
+  test('Uncle Omar does not hear calls on Grandma\'s line', () async {
+    final (child, _) = await parentAndGrandma();
+    final omarCode = (await child.createInvite('u')).code;
+    final omar = phone('omar-uid');
+    await omar.joinFamily(code: omarCode, name: 'Omar', color: FamilyColor.blue);
+    await settle();
+    final omarRings = <Object>[];
+    omar.incomingCalls.listen(omarRings.add);
+    child.ring('g');
+    await settle();
+    expect(omarRings, isEmpty);
+  });
+
+  test('no ringing on the child\'s tablet during quiet hours', () async {
+    final (child, grandma) = await parentAndGrandma();
+    child.updateSettings(child.state.settings.copyWith(quietOn: true, quietFromMinutes: 0, quietToMinutes: 1439));
+    await settle();
+    final rings = <Object>[];
+    child.incomingCalls.listen(rings.add);
+    grandma.ring('child');
+    await settle();
+    expect(rings, isEmpty);
+  });
+
   test('a bad code shows the server\'s message instead of crashing', () async {
     final grandma = phone('grandma-uid');
     final error = await grandma.joinFamily(code: 'NOPE22', name: 'Nana', color: FamilyColor.coral);
@@ -223,6 +274,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Grandma'), findsOneWidget);
       expect(find.text('is calling…'), findsOneWidget);
+    });
+
+    testWidgets('a live ringing call opens the ringing screen once, even if a push for it also arrives', (
+      tester,
+    ) async {
+      final (child, push) = await pumpOnlineChild(tester);
+      final callId = await tester.runAsync(() async {
+        final ref = await db.collection('families/${child.state.familyId}/calls').add({
+          'contactId': 'u',
+          'from': 'contact',
+          'status': 'ringing',
+          'createdAt': DateTime.now(),
+        });
+        await settle();
+        return ref.id;
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Uncle Omar'), findsOneWidget);
+      expect(find.text('is calling…'), findsOneWidget);
+
+      push.fake.add({'type': 'call', 'familyId': child.state.familyId!, 'contactId': 'u', 'callId': callId!});
+      await tester.pumpAndSettle();
+      expect(find.text('is calling…'), findsOneWidget, reason: 'not a second ringing screen');
+
+      await tester.tap(find.byKey(const Key('decline')));
+      await tester.runAsync(() => child.pendingWrites);
+      await tester.pumpAndSettle();
+      final status = await tester.runAsync(() => db.doc('families/${child.state.familyId}/calls/$callId').get());
+      expect(status!['status'], 'declined');
     });
 
     testWidgets('pushes for another family are ignored', (tester) async {

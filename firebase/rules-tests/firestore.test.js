@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch,
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { getBytes, ref, uploadBytes } from 'firebase/storage';
 
@@ -182,6 +182,15 @@ describe('calls', () => {
 
   test('a relative cannot start a call on someone else\'s line', async () => {
     await assertFails(addDoc(collection(as('grandma'), `families/${FID}/calls`), call('u', 'contact')));
+  });
+
+  test('a relative may watch calls on their own line only (the query must say so)', async () => {
+    await addDoc(collection(as('parent'), `families/${FID}/calls`), call('g', 'child'));
+    const calls = collection(as('grandma'), `families/${FID}/calls`);
+    await assertSucceeds(getDocs(query(calls, where('contactId', '==', 'g'), where('status', '==', 'ringing'))));
+    await assertFails(getDocs(query(calls, where('status', '==', 'ringing')))); // could include Uncle's line
+    await assertFails(getDocs(query(calls, where('contactId', '==', 'u'))));
+    await assertSucceeds(getDocs(query(collection(as('parent'), `families/${FID}/calls`), where('status', '==', 'ringing'))));
   });
 
   test('answering may only change the status', async () => {
