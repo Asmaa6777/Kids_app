@@ -260,32 +260,54 @@ class FirebaseFamilyBackend implements FamilyBackend {
   // ---------------------------------------------------------------- grown-ups only
 
   @override
-  Stream<List<ParentNote>> watchNotes(String familyId) => _family(familyId)
-      .collection('notes')
-      .orderBy('createdAt', descending: true)
-      .limit(200)
-      .snapshots()
-      .map(
-        (s) => [
-          for (final d in s.docs)
-            ParentNote(
-              id: d.id,
-              authorName: d['authorName'] as String,
-              text: d['text'] as String,
-              // A note we just wrote has no server time yet: show it as "now".
-              at: (d.data()['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-              mine: d['authorUid'] == auth.currentUser?.uid,
-            ),
-        ],
-      );
+  Stream<List<ParentNote>> watchNotes(String familyId) =>
+      _family(familyId)
+          .collection('notes')
+          .orderBy('createdAt', descending: true)
+          .limit(200)
+          .snapshots()
+          .map((s) => [for (final d in s.docs) noteFromMap(d.id, d.data(), myUid: auth.currentUser?.uid)]);
+
+  static ParentNote noteFromMap(String id, Map<String, dynamic> d, {required String? myUid}) => ParentNote(
+    id: id,
+    authorName: d['authorName'] as String,
+    text: d['text'] as String,
+    // A note we just wrote has no server time yet: show it as "now".
+    at: (d['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    mine: d['authorUid'] == myUid,
+    kind: NoteKind.byName(d['kind']),
+    photo: d['photo'] as String?,
+    seenBy: {...((d['seenBy'] as List?) ?? const []).cast<String>()},
+  );
 
   @override
-  Future<void> addNote(String familyId, String text, {required String authorName}) =>
-      _family(familyId).collection('notes').add({
-        'authorUid': _uid, // the rules check this is really you
-        'authorName': authorName,
-        'text': text,
-        'createdAt': FieldValue.serverTimestamp(), // and that the server set the time
+  Future<void> addNote(
+    String familyId,
+    String text, {
+    required String authorName,
+    NoteKind kind = NoteKind.general,
+    String? photo,
+  }) async {
+    // A photo is uploaded first; the note then only carries its URL.
+    if (photo != null && !photo.startsWith('http')) {
+      final name = '${DateTime.now().millisecondsSinceEpoch}.jpg';
+      photo = await uploader.upload(photo, 'families/$familyId/notes/$name', 'image/jpeg');
+    }
+    await _family(familyId).collection('notes').add({
+      'authorUid': _uid, // the rules check this is really you
+      'authorName': authorName,
+      'text': text,
+      'kind': kind.name,
+      'photo': ?photo,
+      'createdAt': FieldValue.serverTimestamp(), // and that the server set the time
+    });
+  }
+
+  @override
+  Future<void> markNoteSeen(String familyId, String noteId, String readerId) =>
+      // arrayUnion adds it once; the rules check you only add yourself.
+      _family(familyId).collection('notes').doc(noteId).update({
+        'seenBy': FieldValue.arrayUnion([readerId]),
       });
 }
 

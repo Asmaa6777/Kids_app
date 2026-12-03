@@ -61,12 +61,28 @@ class _FamilyCallAppState extends State<FamilyCallApp> {
     if (token != null) await backend.registerPushToken(token);
   }
 
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+
   /// A call push opens the ringing screen. Message pushes need nothing: the
   /// live Firestore stream already shows the new message and its dot.
+  /// A note push shows a small bar, but never in child mode: notes are for the
+  /// grown-ups only. (The push itself carries no note text, only that there is one.)
   void _onPush(Map<String, String> data) {
-    if (data['type'] != 'call') return;
-    final s = widget.store.state;
-    if (data['familyId'] != s.familyId || widget.store.isQuiet) return;
+    final store = widget.store;
+    final s = store.state;
+    if (data['familyId'] != s.familyId) return;
+    if (data['type'] == 'note') {
+      if (store.childMode || !store.can(Capability.parentNotes)) return;
+      _messenger.currentState?.showSnackBar(
+        SnackBar(
+          key: const Key('note-push'),
+          content: const Text('New parent note'),
+          action: SnackBarAction(label: 'Open', onPressed: () => _router.push('/notes')),
+        ),
+      );
+      return;
+    }
+    if (data['type'] != 'call' || store.isQuiet) return;
     // On the child's device the caller is that contact; on a relative's device it's the child.
     final who = s.role == Role.family ? 'child' : data['contactId'];
     if (who != null) _router.push('/incoming/$who');
@@ -94,9 +110,11 @@ class _FamilyCallAppState extends State<FamilyCallApp> {
         Provider.value(value: widget.services.recorder),
         Provider.value(value: widget.services.player),
         Provider.value(value: widget.services.calls),
+        Provider.value(value: widget.services.photos),
       ],
       child: MaterialApp.router(
         title: 'Reemi',
+        scaffoldMessengerKey: _messenger,
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(),
         routerConfig: _router,

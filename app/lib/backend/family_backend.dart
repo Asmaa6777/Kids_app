@@ -48,7 +48,18 @@ abstract interface class FamilyBackend {
 
   /// Newest first. The server refuses this stream to anyone without the capability.
   Stream<List<ParentNote>> watchNotes(String familyId);
-  Future<void> addNote(String familyId, String text, {required String authorName});
+
+  /// [photo] is a local path; the backend uploads it first and stores its URL.
+  Future<void> addNote(
+    String familyId,
+    String text, {
+    required String authorName,
+    NoteKind kind = NoteKind.general,
+    String? photo,
+  });
+
+  /// Read receipt: adds [readerId] ('parent' or the reader's contact id) to the note's `seenBy`.
+  Future<void> markNoteSeen(String familyId, String noteId, String readerId);
 }
 
 /// What the server knows about the family (the parts every member may read).

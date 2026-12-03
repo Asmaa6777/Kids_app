@@ -1,3 +1,5 @@
+import 'package:material_ui/material_ui.dart';
+
 import '../theme/colors.dart';
 
 /// Plain data classes. Each one can turn itself into JSON and back, so the same
@@ -47,7 +49,13 @@ enum MemberPreset {
 
 /// A person the child is allowed to talk to.
 class Contact {
-  const Contact({required this.id, required this.name, required this.color, this.caps = const {}, this.trusted = false});
+  const Contact({
+    required this.id,
+    required this.name,
+    required this.color,
+    this.caps = const {},
+    this.trusted = false,
+  });
 
   final String id;
   final String name;
@@ -89,10 +97,36 @@ class Contact {
   };
 }
 
+/// What a parent note is about. Stored by name; `firebase/firestore.rules`
+/// accepts exactly these names, so change both together.
+enum NoteKind {
+  general('Note', Icons.sticky_note_2_rounded, FamilyColor.yellow),
+  school('School', Icons.school_rounded, FamilyColor.blue),
+  health('Health', Icons.healing_rounded, FamilyColor.green),
+  important('Important', Icons.priority_high_rounded, FamilyColor.coral);
+
+  const NoteKind(this.label, this.icon, this.color);
+  final String label;
+  final IconData icon;
+  final FamilyColor color;
+
+  /// Unknown names (from a newer app version) show as a plain note.
+  static NoteKind byName(Object? name) => values.asNameMap()[name] ?? general;
+}
+
 /// A private note between the grown-ups (school news, a teacher's message…).
 /// The child never sees these.
 class ParentNote {
-  const ParentNote({required this.id, required this.authorName, required this.text, required this.at, this.mine = false});
+  const ParentNote({
+    required this.id,
+    required this.authorName,
+    required this.text,
+    required this.at,
+    this.mine = false,
+    this.kind = NoteKind.general,
+    this.photo,
+    this.seenBy = const {},
+  });
 
   final String id;
   final String authorName;
@@ -101,6 +135,24 @@ class ParentNote {
 
   /// Written on this phone (shown on the right / highlighted).
   final bool mine;
+  final NoteKind kind;
+
+  /// A photo URL (online) or a local path (offline, or before the upload finishes).
+  final String? photo;
+
+  /// Who has read it: 'parent', or the contact id of a relative. Read receipts.
+  final Set<String> seenBy;
+
+  ParentNote copyWith({Set<String>? seenBy}) => ParentNote(
+    id: id,
+    authorName: authorName,
+    text: text,
+    at: at,
+    mine: mine,
+    kind: kind,
+    photo: photo,
+    seenBy: seenBy ?? this.seenBy,
+  );
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -108,6 +160,9 @@ class ParentNote {
     'text': text,
     'at': at.millisecondsSinceEpoch,
     'mine': mine,
+    'kind': kind.name,
+    'photo': photo,
+    'seenBy': seenBy.toList(),
   };
 
   factory ParentNote.fromJson(Map<String, Object?> j) => ParentNote(
@@ -116,6 +171,9 @@ class ParentNote {
     text: j['text'] as String,
     at: DateTime.fromMillisecondsSinceEpoch(j['at'] as int),
     mine: j['mine'] as bool? ?? false,
+    kind: NoteKind.byName(j['kind']),
+    photo: j['photo'] as String?,
+    seenBy: {...((j['seenBy'] as List?) ?? const []).cast<String>()},
   );
 }
 

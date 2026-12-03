@@ -80,7 +80,7 @@ class ParentHomeScreen extends StatelessWidget {
               key: const Key('open-notes'),
               icon: Icons.sticky_note_2_rounded,
               color: FamilyColor.yellow,
-              title: 'Parent notes',
+              title: store.newNotesCount > 0 ? 'Parent notes · ${store.newNotesCount} new' : 'Parent notes',
               subtitle: 'Private notes between the grown-ups. $kid never sees them.',
               onTap: () => context.push('/notes'),
             ),
@@ -100,7 +100,14 @@ class ParentHomeScreen extends StatelessWidget {
 }
 
 class _Card extends StatelessWidget {
-  const _Card({super.key, required this.icon, required this.color, required this.title, required this.subtitle, this.onTap});
+  const _Card({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    this.onTap,
+  });
 
   final IconData icon;
   final FamilyColor color;

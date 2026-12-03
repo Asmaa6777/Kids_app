@@ -3,6 +3,7 @@ import 'package:family_call/data/family_repository.dart';
 import 'package:family_call/data/family_store.dart';
 import 'package:family_call/services/app_services.dart';
 import 'package:family_call/services/call_service.dart';
+import 'package:family_call/services/photos.dart';
 import 'package:family_call/services/push.dart';
 import 'package:family_call/services/speaker.dart';
 import 'package:family_call/services/voice.dart';
@@ -50,6 +51,7 @@ void main() {
       player: FakeVoicePlayer(),
       calls: DemoCallService(),
       push: NoPushService(),
+      photos: FakePhotoPicker(),
     );
     await tester.pumpWidget(FamilyCallApp(store: store, services: services));
     await tester.pumpAndSettle();

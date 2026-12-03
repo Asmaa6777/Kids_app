@@ -1,6 +1,7 @@
 rules_version = '2';
 
-// Voice notes and photos live at families/{fid}/threads/{cid}/{file}.
+// Voice notes and photos live at families/{fid}/threads/{cid}/{file};
+// photos on parent notes at families/{fid}/notes/{file}.
 // Access mirrors the Firestore chat rule: the owner (child device), or the
 // relative bound to contact {cid}. Files are write-once and size-limited.
 service firebase.storage {
@@ -21,6 +22,27 @@ service firebase.storage {
       allow create: if inThread()
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('audio/.*|image/.*');
+      allow update, delete: if false;
+    }
+
+    // Photos on parent notes: only the grown-ups who may read the notes
+    // (the owner, or a relative given the parentNotes capability).
+    match /families/{fid}/notes/{file} {
+      function memberPath() {
+        return /databases/(default)/documents/families/$(fid)/members/$(request.auth.uid);
+      }
+
+      function mayReadNotes() {
+        return request.auth != null
+          && firestore.exists(memberPath())
+          && (firestore.get(memberPath()).data.role == 'owner'
+              || 'parentNotes' in firestore.get(/databases/(default)/documents/families/$(fid)/contacts/$(firestore.get(memberPath()).data.contactId)).data.get('caps', []));
+      }
+
+      allow read: if mayReadNotes();
+      allow create: if mayReadNotes()
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
       allow update, delete: if false;
     }
   }

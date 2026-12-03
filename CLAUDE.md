@@ -33,14 +33,16 @@ app/                    ← the real Flutter app (Android first; iOS for relativ
   lib/data/             models, FamilyRepository (local now, Firestore later), FamilyStore (ChangeNotifier)
   lib/logic/            pure Dart, unit-tested: PIN (PBKDF2), quiet hours, invite codes, games, permissions
   lib/backend/          FamilyBackend interface + Firebase implementation, FirebaseConfig (dart-define / emulator)
-  lib/services/         device features behind interfaces: TTS, kiosk (Lock Task), voice notes, calls, push (FCM)
+  lib/services/         device features behind interfaces: TTS, kiosk (Lock Task), voice notes, calls, push (FCM),
+                        photo picker (image_picker)
   lib/features/         onboarding, home (+ parent gate, person, relative view), chat, call, games,
                         parent (parent home "Give to …", settings + per-person access, parent notes)
   lib/widgets/          BubblyButton (3D button), FamilyAvatar, PinPad, StickerView, RoundBackButton, AdultOnly
   android/.../MainActivity.kt  ← method channel "familycall/kiosk" → startLockTask()/stopLockTask()
   test/                 one test file per iteration + helpers.dart (Harness with AppServices.fake())
 firebase/               ← backend: firestore.rules, storage.rules, Cloud Functions (TypeScript), emulator tests
-  functions/src/        createInvite, redeemInvite, livekitToken, deleteFamily, onCallCreated, onMessageCreated
+  functions/src/        createInvite, redeemInvite, livekitToken, deleteFamily, onCallCreated, onMessageCreated,
+                        onNoteCreated
   rules-tests/          security rules tests (run on the emulators)
   emulate.sh            runs a command against the emulators (strips sandbox proxy/Java env that breaks them)
   README.md             how to connect a real Firebase project + LiveKit, step by step
@@ -54,10 +56,12 @@ prototype/              ← original clickable PWA prototype (no backend), deplo
   commit-authors.yml    ← checks commit authorship (rule 1)
 ```
 
+**App name:** Reemi (display name only; package ids, class names and storage keys still say family_call).
+
 **Decision made:** Flutter (not native Kotlin), because relatives may use iPhones.
 Flutter 3.50 note: Material is imported from `package:material_ui/material_ui.dart`.
 
-Built so far (5 iterations):
+Built so far (7 iterations):
 1. Skeleton: theme from the prototype, bundled Baloo 2 font, `BubblyButton`, `FamilyAvatar`, go_router, CI APK build.
 2. Data layer: JSON models, `LocalFamilyRepository` (SharedPreferences), `FamilyStore`, PBKDF2 PIN hashing,
    quiet hours (crosses midnight), single-use 48 h invite codes.
@@ -72,7 +76,11 @@ Built so far (5 iterations):
    router plus `AdultOnly` keep grown-up screens out of child mode; answering a call for the child hands the phone
    over). Capabilities per relative (`Capability`, presets Relative / Helper / Co-parent, `trusted`), stored on the
    contact tile and checked by `PermissionPolicy` in the app and `hasCap` in the rules. Parent notes
-   (`families/{fid}/notes`, text only so far).
+   (`families/{fid}/notes`).
+7. Notes upgrade: kinds (`NoteKind`: general / school / health / important), a photo per note (`PhotoPicker` →
+   Storage `families/{fid}/notes/`), read receipts (`seenBy`: 'parent' or the reader's contact id; the rules let you
+   add only yourself, once), "N new" on the parent home and the relative's view, and push via `onNoteCreated`
+   (data only, never the note text; the app shows "New parent note" only outside child mode).
 
 Firebase (after iteration 5, in steps F1–F5):
 - F1 Security rules (Firestore + Storage) with emulator tests. F2 Cloud Functions with emulator tests.
@@ -87,10 +95,9 @@ Two modes, chosen at build time (`lib/backend/firebase_config.dart`):
 
 Not done yet: ringing when the app is closed (needs flutter_callkit_incoming + background FCM handler), App Check,
 Google sign-in for relatives (anonymous accounts are lost on reinstall), server-side activity log.
-Co-parent features still to build (plan agreed): note kinds + photo + push (`onNoteCreated`) + read receipts,
-shared calendar with reminders (UTC times, shown in each viewer's time zone), homework hour (a repeating slot that
-must not clash with quiet hours), weekly summary (server counters, counts only). Also: hide parent-only
-notification text while child mode is on.
+Co-parent features still to build (plan agreed): shared calendar with reminders (UTC times, shown in each viewer's
+time zone), homework hour (a repeating slot that must not clash with quiet hours), weekly summary (server counters,
+counts only).
 
 ### Prototype screen map (for reference when porting)
 
@@ -204,13 +211,15 @@ flutter build apk --debug
 ```
 
 - Prototype: `python3 -m http.server -d prototype 8000`, then open `http://localhost:8000`.
+- On Windows, `npm run emulate` / `npm test` fail in cmd (`EMULATORS=… ` prefix): run
+  `EMULATORS=firestore,storage bash ./emulate.sh "cd rules-tests && npm test"` from `firebase/` in Git Bash instead.
 - PWA: `cd pwa && flutter test && flutter build web --base-href /Kids_app/app/ --no-web-resources-cdn --no-wasm-dry-run`.
   Keep `app/` free of web-only code; browser behaviour goes in `pwa/lib/web_services.dart`.
 - CI builds a debug APK on every push to `app/`: Actions → "Flutter app" → artifact `family-call-debug-apk`.
 
 ```bash
 # Backend (needs: npm i -g firebase-tools, Java 21)
-cd firebase/rules-tests && npm ci && npm run emulate   # 38 security rules tests
+cd firebase/rules-tests && npm ci && npm run emulate   # 45 security rules tests
 cd firebase/functions && npm ci && npm test            # unit + emulator tests of the Cloud Functions
 cd firebase && firebase emulators:start                # then: flutter run --dart-define=FIREBASE_EMULATOR=10.0.2.2
 ```

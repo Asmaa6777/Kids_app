@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch,
+  addDoc, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore';
 import { getBytes, ref, uploadBytes } from 'firebase/storage';
 
@@ -261,6 +261,57 @@ describe('parent notes', () => {
   });
 });
 
+describe('parent notes: kinds, photos, read receipts', () => {
+  const notes = (uid) => collection(as(uid), `families/${FID}/notes`);
+  const note = (authorUid, extra = {}) => ({ authorUid, authorName: 'Dad', text: 'School trip', createdAt: serverTimestamp(), ...extra });
+  const grant = (caps) =>
+    env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), `families/${FID}/contacts/g`), { caps }));
+  const n1 = (uid) => doc(as(uid), `families/${FID}/notes/n1`);
+  const seed = (seenBy) =>
+    env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), `families/${FID}/notes/n1`), {
+      authorUid: 'parent', authorName: 'Parent', text: 'hi', createdAt: new Date(), ...(seenBy ? { seenBy } : {}),
+    }));
+
+  test('a note can have a known kind and a photo; a photo alone is enough', async () => {
+    await assertSucceeds(addDoc(notes('parent'), note('parent', { kind: 'school' })));
+    await assertSucceeds(addDoc(notes('parent'), note('parent', { text: '', photo: 'https://example.com/p.jpg' })));
+  });
+
+  test('unknown kinds, a non-string photo, and an empty note without a photo are refused', async () => {
+    await assertFails(addDoc(notes('parent'), note('parent', { kind: 'secret' })));
+    await assertFails(addDoc(notes('parent'), note('parent', { photo: 42 })));
+    await assertFails(addDoc(notes('parent'), note('parent', { text: '' })));
+  });
+
+  test('a note cannot be created already "seen"', async () => {
+    await assertFails(addDoc(notes('parent'), note('parent', { seenBy: ['g'] })));
+  });
+
+  test('a co-parent marks a note as seen, as themselves, once', async () => {
+    await grant(['parentNotes']);
+    await seed();
+    await assertSucceeds(updateDoc(n1('grandma'), { seenBy: arrayUnion('g') }));
+    await assertFails(updateDoc(n1('grandma'), { seenBy: ['g', 'g'] }));
+  });
+
+  test('the parent appears as "parent"; nobody can add someone else', async () => {
+    await grant(['parentNotes']);
+    await seed(['g']);
+    await assertFails(updateDoc(n1('grandma'), { seenBy: ['g', 'parent'] }));
+    await assertFails(updateDoc(n1('parent'), { seenBy: ['g', 'u'] }));
+    await assertSucceeds(updateDoc(n1('parent'), { seenBy: arrayUnion('parent') }));
+  });
+
+  test('a receipt cannot remove others or change the text, and needs the notes capability', async () => {
+    await seed(['parent']);
+    await grant(['parentNotes']);
+    await assertFails(updateDoc(n1('grandma'), { seenBy: ['g'] }));
+    await assertFails(updateDoc(n1('grandma'), { seenBy: ['parent', 'g'], text: 'changed' }));
+    await grant([]);
+    await assertFails(updateDoc(n1('grandma'), { seenBy: arrayUnion('g') }));
+  });
+});
+
 describe('private user docs and invites', () => {
   test('users read/write only their own doc', async () => {
     await assertSucceeds(setDoc(doc(as('grandma'), 'users/grandma'), { fids: ['t'] }));
@@ -287,6 +338,19 @@ describe('storage (voice notes, photos)', () => {
     await assertFails(uploadBytes(ref(st('grandma'), `families/${FID}/threads/u/v1.m4a`), bytes, { contentType: 'audio/mp4' }));
     await assertFails(uploadBytes(ref(st('mallory'), `families/${FID}/threads/g/v2.m4a`), bytes, { contentType: 'audio/mp4' }));
     await assertFails(uploadBytes(ref(st('grandma'), `families/${FID}/threads/g/x.exe`), bytes, { contentType: 'application/octet-stream' }));
+  });
+
+  test('note photos: grown-ups with notes access only, images only', async () => {
+    const photo = (uid, name = 'p1.jpg') => ref(st(uid), `families/${FID}/notes/${name}`);
+    await assertSucceeds(uploadBytes(photo('parent'), bytes, { contentType: 'image/jpeg' }));
+    await assertFails(getBytes(photo('grandma'))); // a plain relative
+    await assertFails(uploadBytes(photo('grandma', 'p2.jpg'), bytes, { contentType: 'image/jpeg' }));
+    await env.withSecurityRulesDisabled((ctx) =>
+      updateDoc(doc(ctx.firestore(), `families/${FID}/contacts/g`), { caps: ['parentNotes'] }));
+    await assertSucceeds(getBytes(photo('grandma'))); // a co-parent
+    await assertSucceeds(uploadBytes(photo('grandma', 'p3.jpg'), bytes, { contentType: 'image/png' }));
+    await assertFails(uploadBytes(photo('grandma', 'v.m4a'), bytes, { contentType: 'audio/mp4' }));
+    await assertFails(getBytes(photo('mallory')));
   });
 
   test('the owner can read every thread', async () => {

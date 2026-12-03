@@ -378,21 +378,68 @@ class FamilyStore extends ChangeNotifier {
 
   static const maxNoteLength = 2000; // same limit as firestore.rules
 
-  /// Returns null on success, or a message to show.
-  String? addNote(String text) {
+  /// Returns null on success, or a message to show. A note needs some text or a photo.
+  String? addNote(String text, {NoteKind kind = NoteKind.general, String? photo}) {
     text = text.trim();
-    if (text.isEmpty) return 'Write something first';
+    if (text.isEmpty && photo == null) return 'Write something first';
     if (text.length > maxNoteLength) return 'That note is too long';
     if (!can(Capability.parentNotes)) return "The parent hasn't turned on notes for you";
     final author = isOwnerDevice ? 'Parent' : (myContact?.name ?? _state.me?.name ?? 'Family');
 
     if (online) {
       // Firestore shows our own write in the live stream right away.
-      _remote((b, fid) => b.addNote(fid, text, authorName: author));
+      _remote((b, fid) => b.addNote(fid, text, authorName: author, kind: kind, photo: photo));
       return null;
     }
-    final note = ParentNote(id: 'n${now.microsecondsSinceEpoch}', authorName: author, text: text, at: now, mine: true);
+    final note = ParentNote(
+      id: 'n${now.microsecondsSinceEpoch}',
+      authorName: author,
+      text: text,
+      at: now,
+      mine: true,
+      kind: kind,
+      photo: photo,
+    );
     _update(_state.copyWith(notes: [note, ..._state.notes].take(200).toList()));
     return null;
+  }
+
+  // ---------- read receipts ----------
+
+  /// How this phone appears in a note's `seenBy`: 'parent' for the parent's
+  /// phone, otherwise the relative's contact id (the rules check the same thing).
+  String get myReaderId => isOwnerDevice ? 'parent' : (_state.myContactId ?? 'me');
+
+  /// "Parent", "Grandma", … for a `seenBy` entry.
+  String readerName(String readerId) => readerId == 'parent' ? 'Parent' : (contact(readerId)?.name ?? 'Someone');
+
+  /// Notes someone else wrote that this phone hasn't opened yet.
+  int get newNotesCount => notes.where((n) => !n.mine && !n.seenBy.contains(myReaderId)).length;
+
+  final _seenSent = <String>{}; // so a slow server doesn't get the same receipt twice
+
+  /// Called while the notes screen is open: marks every new note as seen.
+  void markNotesSeen() {
+    final me = myReaderId;
+    final fresh = [
+      for (final n in notes)
+        if (!n.mine && !n.seenBy.contains(me) && !_seenSent.contains(n.id)) n,
+    ];
+    if (fresh.isEmpty) return;
+    if (online) {
+      for (final n in fresh) {
+        _seenSent.add(n.id);
+        _remote((b, fid) => b.markNoteSeen(fid, n.id, me));
+      }
+      return;
+    }
+    final ids = {for (final n in fresh) n.id};
+    _update(
+      _state.copyWith(
+        notes: [
+          for (final n in notes) ids.contains(n.id) ? n.copyWith(seenBy: {...n.seenBy, me}) : n,
+        ],
+      ),
+    );
   }
 }

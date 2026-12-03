@@ -10,6 +10,7 @@
 // Triggers (run automatically when a document is created):
 //   onCallCreated     → push "ringing" to the person being called
 //   onMessageCreated  → push "new message" to the other side
+//   onNoteCreated     → push "new parent note" to the other grown-ups
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
@@ -169,6 +170,36 @@ export const onMessageCreated = onDocumentCreated(
     if (callee) await pushToUser(callee, { type: 'message', familyId: fid, contactId: cid, kind: String(msg.type) });
   },
 );
+
+// ---------------------------------------------------------------------------
+// Parent notes
+// ---------------------------------------------------------------------------
+
+/**
+ * A new parent note → tell every other grown-up who may read notes: the parent,
+ * and relatives the parent gave the parentNotes capability.
+ *
+ * The push says only that there is a note (and its kind), never the text:
+ * the message passes through Google/Apple servers, and the parent's phone may
+ * be in the child's hands. The app fetches the note itself through the rules.
+ */
+export const onNoteCreated = onDocumentCreated({ ...REGION, document: 'families/{fid}/notes/{nid}' }, async (event) => {
+  const note = event.data?.data();
+  if (!note) return;
+  const { fid, nid } = event.params;
+  const [family, contacts] = await Promise.all([
+    db.doc(`families/${fid}`).get(),
+    db.collection(`families/${fid}/contacts`).where('caps', 'array-contains', 'parentNotes').get(),
+  ]);
+  const readers = new Set<string>([family.get('ownerUid') as string]);
+  contacts.forEach((c) => {
+    const uid = c.get('uid') as string | undefined;
+    if (uid) readers.add(uid);
+  });
+  readers.delete(note.authorUid as string); // not to the person who wrote it
+  const data = { type: 'note', familyId: fid, noteId: nid, kind: String(note.kind ?? 'general') };
+  await Promise.all([...readers].map((uid) => pushToUser(uid, data)));
+});
 
 // ---------------------------------------------------------------------------
 // Privacy

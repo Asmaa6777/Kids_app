@@ -172,6 +172,34 @@ describe('push notifications', () => {
     assert.equal(push.data.kind, 'sticker');
   });
 
+  test('a parent note → pushed to the other grown-ups with notes access, without its text', async () => {
+    // The parent makes Grandma a co-parent (notes on).
+    await updateDoc(doc(parent.db, `families/${FID}/contacts/g`), { caps: ['parentNotes'] });
+
+    const note = await addDoc(collection(parent.db, `families/${FID}/notes`), {
+      authorUid: parent.uid, authorName: 'Parent', text: 'Spelling test on Thursday', kind: 'school',
+      createdAt: serverTimestamp(),
+    });
+    const push = await waitFor(async () => {
+      const s = await admin.collection('_pushOutbox').where('uid', '==', grandma.uid).get();
+      return s.docs.map((d) => d.data()).find((d) => d.data.noteId === note.id);
+    });
+    assert.deepEqual(push.data, { type: 'note', familyId: FID, noteId: note.id, kind: 'school' });
+    assert.ok(!JSON.stringify(push).includes('Spelling'), 'the note text must never be in a push');
+
+    // Grandma writes back → the parent is told; the writer never gets their own note.
+    const reply = await addDoc(collection(grandma.db, `families/${FID}/notes`), {
+      authorUid: grandma.uid, authorName: 'Grandma', text: 'I can help with spelling', createdAt: serverTimestamp(),
+    });
+    const toParent = await waitFor(async () => {
+      const s = await admin.collection('_pushOutbox').where('uid', '==', parent.uid).get();
+      return s.docs.map((d) => d.data()).find((d) => d.data.noteId === reply.id);
+    });
+    assert.equal(toParent.data.kind, 'general');
+    const ownEcho = await admin.collection('_pushOutbox').where('uid', '==', parent.uid).get();
+    assert.ok(!ownEcho.docs.some((d) => d.data().data.noteId === note.id), "no push to the note's own writer");
+  });
+
   test('during quiet hours a call to the child is declined, not rung', async () => {
     await updateDoc(doc(parent.db, `families/${FID}`), { settings: { ...settings, quietOn: true, quietFrom: 0, quietTo: 1439 } });
     const call = await addDoc(collection(grandma.db, `families/${FID}/calls`), {

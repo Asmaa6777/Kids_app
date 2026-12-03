@@ -10,7 +10,8 @@ rules_version = '2';
 //   families/{fid}/members/{uid}            role: 'owner' (parent + child device) | 'relative' (+ contactId)
 //   families/{fid}/contacts/{cid}           a tile on the child's home: name, color, order, uid (once joined),
 //                                           caps + trusted (what the parent lets this relative do)
-//   families/{fid}/notes/{id}               private notes between the grown-ups (child never sees them)
+//   families/{fid}/notes/{id}               private notes between the grown-ups (child never sees them):
+//                                           text, kind, photo, seenBy (read receipts)
 //   families/{fid}/threads/{cid}/messages   the chat between the child and contact cid
 //   families/{fid}/calls/{callId}           a ringing call (a Cloud Function sends the push)
 //   families/{fid}/activity/{id}            the parent's activity log
@@ -169,18 +170,36 @@ service cloud.firestore {
       }
 
       // Notes between the grown-ups. Like messages: the server sets the time,
-      // you can only write as yourself, and nothing can be edited afterwards.
+      // you can only write as yourself, and the note itself can't be edited.
+      // The one change allowed is a read receipt: adding yourself to seenBy.
       match /notes/{nid} {
         allow read: if hasCap(fid, 'parentNotes');
         allow create: if hasCap(fid, 'parentNotes')
-          && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'text', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'text', 'kind', 'photo', 'createdAt'])
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.authorName is string
           && request.resource.data.authorName.size() >= 1 && request.resource.data.authorName.size() <= 30
-          && request.resource.data.text is string
-          && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 2000
+          && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+          // Must match the NoteKind enum in app/lib/data/models.dart.
+          && (!('kind' in request.resource.data)
+              || request.resource.data.kind in ['general', 'school', 'health', 'important'])
+          && (!('photo' in request.resource.data)
+              || (request.resource.data.photo is string && request.resource.data.photo.size() <= 2048))
+          // Some text, or a photo.
+          && (request.resource.data.text.size() >= 1 || 'photo' in request.resource.data)
           && request.resource.data.createdAt == request.time;
-        allow update, delete: if false;
+
+        // Read receipt: only seenBy changes, and only by adding yourself, once.
+        allow update: if hasCap(fid, 'parentNotes')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy'])
+          && !(readerId(fid) in resource.data.get('seenBy', []))
+          && request.resource.data.seenBy == resource.data.get('seenBy', []).concat([readerId(fid)]);
+        allow delete: if false;
+
+        // How you appear in seenBy: 'parent', or your own contact tile.
+        function readerId(fid) {
+          return isOwner(fid) ? 'parent' : myContact(fid);
+        }
       }
     }
 

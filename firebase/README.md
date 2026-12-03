@@ -6,7 +6,7 @@ firebase/
   storage.rules          who may upload/play voice notes
   functions/src/         Cloud Functions: invites, LiveKit tokens, push, delete-all-data
   functions/test/        unit tests + full-flow tests on the emulators
-  rules-tests/           28 security-rules tests on the emulators
+  rules-tests/           45 security-rules tests on the emulators
   emulate.sh             runs a command against the local emulators
 ```
 

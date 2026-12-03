@@ -1,6 +1,7 @@
 import '../backend/family_backend.dart';
 import 'call_service.dart';
 import 'kiosk.dart';
+import 'photos.dart';
 import 'push.dart';
 import 'speaker.dart';
 import 'voice.dart';
@@ -17,6 +18,7 @@ class AppServices {
     required this.player,
     required this.calls,
     required this.push,
+    required this.photos,
   });
 
   /// [backend] is set when Firebase is configured: calls then use real LiveKit tokens and push is on.
@@ -27,6 +29,7 @@ class AppServices {
     player: DeviceVoicePlayer(),
     calls: defaultCallService(backend: backend),
     push: backend != null ? FirebasePushService() : NoPushService(),
+    photos: DevicePhotoPicker(),
   );
 
   factory AppServices.fake() => AppServices(
@@ -36,6 +39,7 @@ class AppServices {
     player: FakeVoicePlayer(),
     calls: DemoCallService(),
     push: NoPushService(),
+    photos: FakePhotoPicker(),
   );
 
   final Speaker speaker;
@@ -44,4 +48,5 @@ class AppServices {
   final VoicePlayer player;
   final CallService calls;
   final PushService push;
+  final PhotoPicker photos;
 }

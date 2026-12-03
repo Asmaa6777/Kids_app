@@ -8,6 +8,7 @@ import 'package:family_call/backend/firebase_family_backend.dart';
 import 'package:family_call/services/app_services.dart';
 import 'package:family_call/services/call_service.dart';
 import 'package:family_call/services/kiosk.dart';
+import 'package:family_call/services/photos.dart';
 import 'package:family_call/services/push.dart';
 import 'package:family_call/services/speaker.dart';
 import 'package:family_call/services/voice.dart';
@@ -36,6 +37,7 @@ AppServices webServices({FamilyBackend? backend}) => AppServices(
   player: WebVoicePlayer(),
   calls: defaultCallService(backend: backend),
   push: NoPushService(),
+  photos: DevicePhotoPicker(), // image_picker opens the browser's file chooser
 );
 
 /// The app's Firebase backend, with a browser uploader.
