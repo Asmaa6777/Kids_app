@@ -3,15 +3,15 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Family Call records voice messages and lets you talk on video calls.</string>
+	<string>Reemi records voice messages and lets you talk on video calls.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Family Call shows your face on video calls.</string>
+	<string>Reemi shows your face on video calls.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Family Call</string>
+	<string>Reemi</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

@@ -1,5 +1,5 @@
 name: family_call_pwa
-description: "Family Call in the browser: the same app as app/, installable as a PWA."
+description: "Reemi (Family Call) in the browser: the same app as app/, installable as a PWA."
 publish_to: 'none'
 version: 0.1.0+1
 

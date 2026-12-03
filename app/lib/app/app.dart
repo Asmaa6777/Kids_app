@@ -96,7 +96,7 @@ class _FamilyCallAppState extends State<FamilyCallApp> {
         Provider.value(value: widget.services.calls),
       ],
       child: MaterialApp.router(
-        title: 'Family Call',
+        title: 'Reemi',
         debugShowCheckedModeBanner: false,
         theme: buildAppTheme(),
         routerConfig: _router,

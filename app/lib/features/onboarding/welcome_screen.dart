@@ -18,7 +18,7 @@ class WelcomeScreen extends StatelessWidget {
           children: [
             const SizedBox(height: 24),
             const Icon(Icons.home_rounded, size: 104, color: AppColors.ink),
-            Text('Family Call', textAlign: TextAlign.center, style: text.displaySmall),
+            Text('Reemi', textAlign: TextAlign.center, style: text.displaySmall),
             const SizedBox(height: 8),
             Text(
               'A safe place to talk and play — only with family.',

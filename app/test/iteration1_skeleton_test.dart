@@ -17,7 +17,7 @@ FamilyStore newStore() {
 void main() {
   testWidgets('app starts on the welcome screen', (tester) async {
     await tester.pumpWidget(FamilyCallApp(store: newStore(), services: AppServices.fake()));
-    expect(find.text('Family Call'), findsOneWidget);
+    expect(find.text('Reemi'), findsOneWidget);
     expect(find.text('Set up for my child'), findsOneWidget);
     expect(find.text('Join my family'), findsOneWidget);
   });
